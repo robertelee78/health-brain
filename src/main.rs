@@ -3,6 +3,7 @@ mod install;
 mod inventory;
 mod navigation;
 mod overlay;
+mod resolution;
 mod review;
 
 use anyhow::Result;
@@ -31,6 +32,8 @@ struct Source {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Verify the decision for every visual finding against the original bundle
+    Resolve(Edition),
     /// Install or repair a verified user-local runtime
     Install(install::Install),
     /// Show invoked and installed versions, paths and receipt
@@ -83,6 +86,45 @@ enum Command {
     },
 }
 
+#[derive(Args)]
+struct Edition {
+    #[command(flatten)]
+    source: Source,
+    #[arg(long)]
+    overlay: PathBuf,
+    #[arg(long)]
+    ledger: PathBuf,
+    #[arg(long)]
+    resolutions: PathBuf,
+}
+
+struct Reviewed {
+    book: inventory::Inventory,
+    anchors: anchors::Anchors,
+    structure: overlay::Structure,
+    review: review::Review,
+    register: resolution::Register,
+}
+
+impl Edition {
+    fn load(&self) -> Result<Reviewed> {
+        let root = &self.source.root;
+        let book = inventory::import(root, &self.source.manifest)?;
+        let anchors = anchors::build(root, &book)?;
+        let structure = overlay::apply(root, &book, &anchors, overlay::read(&self.overlay)?)?;
+        let review = review::Review::read(&self.ledger, &book)?;
+        let register = resolution::Register::read(&self.resolutions)?;
+        register.validate(root, &book, &review, &structure)?;
+        Ok(Reviewed {
+            book,
+            anchors,
+            structure,
+            review,
+            register,
+        })
+    }
+}
+
 fn emit(value: &impl serde::Serialize) -> Result<()> {
     let mut out = BufWriter::new(io::stdout().lock());
     serde_json::to_writer(&mut out, value)?;
@@ -93,6 +135,16 @@ fn emit(value: &impl serde::Serialize) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Resolve(edition) => {
+            let r = edition.load()?;
+            emit(&serde_json::json!({
+                "revision": r.book.revision,
+                "scans": r.review.scans.len(),
+                "segments": r.anchors.segments.len(),
+                "units": r.structure.units.len(),
+                "decisions": r.register.decisions.len(),
+            }))
+        }
         Command::Install(args) => install::install(args),
         Command::Status => install::diagnostics::status(),
         Command::Doctor => install::diagnostics::doctor(),

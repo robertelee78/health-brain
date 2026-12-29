@@ -69,6 +69,20 @@ when present. `evidence` is the reviewer's observation, not a quotation.
 A successful join proves ledger coverage, **not** that the findings are
 resolved. Read `flagged_scans` before using the edition.
 
+```sh
+health-brain resolve --root /path/to/bundle --manifest editions/1892/manifest.json \
+  --ledger editions/1892/review.json --overlay editions/1892/overlay.json \
+  --resolutions editions/1892/resolutions.json
+```
+
+The register pairs each finding with its decision by scan and one-based
+finding number. A supplement is separate print at the cited visual region,
+located beside the anchored transcription (or on a missing page). Corrections
+refer to the exact original span. Descriptions are editorial observations,
+not quotations. Neither operation rewrites the source. Unreadable marks stay
+uncertain; a retained view points through the ledger to an unobscured scan.
+Changes to the ledger or subject overlay require renewed review.
+
 ## Browse without loading the book into a prompt
 
 ```sh

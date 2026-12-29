@@ -1,0 +1,2048 @@
+{
+  "schema": 1,
+  "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+  "transcription_sha256": "fdbaa6e65c834e119cc8f001af36ec88eab4e48116badd448e01ef89d9a49638",
+  "ledger_sha256": "2328f44d80cefda6929e79ca707b06b8f27befbc2f6f34d416965708bd299c22",
+  "overlay_sha256": "529a2185d1e3c14ccd3d70455ca9f2f68c0f390f5892da57607ff23a735c30b6",
+  "reviewer": "omp / hb-6-1798559501; GLM-5.4 visual adjudication with direct image review",
+  "decisions": [
+    {
+      "scan": 14,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=14",
+      "region": "end of first block, after 'Whooping Cough: treatment'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Right-aligned at the end of the first block, after the leader dots, the print reads 'Page 289.' with the period; the question marks are editorial and not in the source.",
+      "anchor": {
+        "start": 535,
+        "expected": "Page [?289?].",
+        "before": "treatment,..................",
+        "after": "\n\n## DISEASES OF THE SKIN.\n\n"
+      },
+      "reading": "Page 289."
+    },
+    {
+      "scan": 14,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=14",
+      "region": "end of Diseases of the Skin block, after 'Fatty Tumors: treatment'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "After Fatty Tumors the last digit merges into the adjacent ink. Neither the proposed 4 nor the transcribed 5 is secure.",
+      "anchor": {
+        "start": 1807,
+        "expected": "Page [?365?].",
+        "before": "Tumors**: treatment,........",
+        "after": "\n\n## VENEREAL OR PRIVATE DIS"
+      }
+    },
+    {
+      "scan": 14,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=14",
+      "region": "end of Venereal or Private Diseases block, after 'Seminal Emissions (Spermatorrhœa): symptoms, cause, treatment.'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "'Page 471.' is printed clearly on its own right-aligned line below the Venereal block, with the period; the question marks are not in the source.",
+      "anchor": {
+        "start": 2193,
+        "expected": "Page [?471?].",
+        "before": "symptoms, cause, treatment. ",
+        "after": "\n\n## DISEASES OF THE EYE AND"
+      },
+      "reading": "Page 471."
+    },
+    {
+      "scan": 50,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=50",
+      "region": "plate margin, right of upper portrait (rotated text)",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "Rotated caption 'ESCARLATINA.' with smaller 'SCARLATINA.' is printed in the right margin beside the upper (dark curly-haired) portrait; the 'no caption or labels visible' claim omits it",
+      "anchor": {
+        "start": 220,
+        "expected": "blotchy rash over the face; no caption or labels visible]",
+        "before": "ce collar with a bow, and a ",
+        "after": "\n"
+      },
+      "reading": "ESCARLATINA.\nSCARLATINA."
+    },
+    {
+      "scan": 50,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=50",
+      "region": "plate margin, right of lower portrait (rotated text)",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "Rotated caption 'SARAMPION.' with smaller 'MEASLES.' is printed in the right margin beside the lower (light wavy-haired) portrait; also omitted from the figure description",
+      "anchor": {
+        "start": 220,
+        "expected": "blotchy rash over the face; no caption or labels visible]",
+        "before": "ce collar with a bow, and a ",
+        "after": "\n"
+      },
+      "reading": "SARAMPION.\nMEASLES."
+    },
+    {
+      "scan": 96,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=96",
+      "region": "mid-page, line beginning 'the report on cholera published by the French Government in'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The scan prints the year '1831' in plain, unbracketed type at the end of the line; no editorial marks appear in the print.",
+      "anchor": {
+        "start": 913,
+        "expected": "French Government in [?1831?], it is affirmed",
+        "before": "on cholera published by the ",
+        "after": " that among 55,000 persons a"
+      },
+      "reading": "French Government in 1831, it is affirmed"
+    },
+    {
+      "scan": 153,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=153",
+      "region": "Paragraph 2, line beginning 'propagate', right after 'propagate'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The line 'propagate ... male, as a result of this disease' shows a single short word in the smudged gap after 'propagate' before 'male'; its width matches a three-letter word ('the'), not two words. No room for 'in'.",
+      "anchor": {
+        "start": 1081,
+        "expected": "the power to propagate [?in the?] male, as a result",
+        "before": "re occurs an entire loss of ",
+        "after": " of this disease, and this l"
+      },
+      "reading": "the power to propagate the male, as a result"
+    },
+    {
+      "scan": 154,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=154",
+      "region": "Paragraph 2, line beginning 'the disease. Consumption seems to prevail more', after 'more' and before 'on the sea-'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Printed line reads 'Consumption seems to prevail more' followed by a faint, broken three- or four-letter word before 'on the sea-'; the letterforms are too degraded to read with confidence, though 'up-' is plausible. No omitted legible material; the marked uncertainty is preserved.",
+      "anchor": {
+        "start": 2163,
+        "expected": "prevail more [?upon?] the seacoast",
+        "before": "sease. Consumption seems to ",
+        "after": " than in the interior at the"
+      }
+    },
+    {
+      "scan": 155,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=155",
+      "region": "Paragraph 1, line 6, between 'part' and 'the individual;'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "In the line 'evidence of the inherent weakness of this part [gap] the individual;' a faint light smudge sits exactly between 'part' and 'the'; the space is roughly one short word wide, but no letterforms are discernible, so 'of' cannot be confirmed from the print. The '[?of?]' marker is a proper preservation of the uncertainty and is kept as written.",
+      "anchor": {
+        "start": 300,
+        "expected": "weakness of this part [?of?] the individual;",
+        "before": "an evidence of the inherent ",
+        "after": " at any rate, it is an unque"
+      }
+    },
+    {
+      "scan": 168,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=168",
+      "region": "Right column, Figure No. 446, item 3",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Scan prints three bold numerals '3, 3, 3' before 'Muscular layers.' with no period after the last numeral and no comma before the text; transcription has four numerals and an extra comma.",
+      "anchor": {
+        "start": 1426,
+        "expected": "3, 3, 3, 3 Muscular layers.",
+        "before": "ity.\n2. Ventricular cavity.\n",
+        "after": "\n4. Tricuspid valve.\n5. Pulm"
+      },
+      "reading": "3, 3, 3 Muscular layers."
+    },
+    {
+      "scan": 189,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=189",
+      "region": "whole page body text and running head",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Scan is overexposed: running head, heading, body and page number are washed out; only line-end fragments are legible. These match the transcription's line ends exactly: para 1 'ore, me, rlet, ple, urs, the, ed, in., of, on., lly, ch, of, se-, on, se, he, lly, he, nt' (the 'se-' confirms a hyphenated line break in hoarse-ness), para 2 'is, d, ts, le', para 3 'of, at, cs' (last line ending 'attacks'); two blurred word groups at top are consistent with the running head, and one larger blurred group left of centre with 'Sore Throat—Pharyngitis'. Body text is not visually recoverable, but the whole page is present verbatim in the supplied retained source at scan 194, so no word is lost. One discrepancy: transcription reads 'affeicted' where the retained source reads 'affected'; the scan cannot decide, so this should be checked against the unobscured scan 194 and the body typo corrected there.",
+      "anchor": {
+        "start": 893,
+        "expected": "affeicted, though in the majority",
+        "before": "he larynx, the voice is not ",
+        "after": " of cases the larynx is invo"
+      }
+    },
+    {
+      "scan": 196,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=196",
+      "region": "lower white margin, right of centre, lithographer imprint",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The lithographer imprint at lower right of the white margin is visible but tiny and blurred at this resolution: 'Burk' then a short descending letter and a narrow glyph cluster before 'McFetridge'. Whether that cluster is an ampersand or a comma cannot be resolved from visible print; removing the '&' without visual support would be as unfounded as confirming it, so the transcription's reading is preserved with this uncertainty noted.",
+      "anchor": {
+        "start": 25,
+        "expected": "Burk y & McFetridge, Lit. Filadelfia.",
+        "before": "*C. E. Sajous, Pinxit*\n\n*",
+        "after": "*\n\n[Figure: lithographed pla"
+      }
+    },
+    {
+      "scan": 200,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=200",
+      "region": "lower right margin imprint",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Burk and McFetridge are visible; the connecting letters and punctuation of the tiny imprint cannot be distinguished reliably.",
+      "anchor": {
+        "start": 26,
+        "expected": "Burk & y McFetridge, Lit. Filadelfia.",
+        "before": "*C. E. Sajous, Pinxit.*\n\n*",
+        "after": "*\n\n[Figure: plate of twenty-"
+      }
+    },
+    {
+      "scan": 239,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=239",
+      "region": "second text block, line beginning 'lines' (y≈717 of 1568)",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The flap leaves “lines sh” exposed. Scan 235 preserves the complete body text, including “lines show” and the blood passage. Occlusion differs between views; no claim of identical line endings.",
+      "anchor": {
+        "start": 404,
+        "expected": "lines [illegible]",
+        "before": "legible]\nto the [illegible]\n",
+        "after": "\nnutrition and [illegible]\na"
+      }
+    },
+    {
+      "scan": 239,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=239",
+      "region": "last text block, line beginning 'the blood' (y≈1315 of 1568)",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The flap leaves “the blood t” exposed. Scan 235 preserves the complete body text, including “lines show” and the blood passage. Occlusion differs between views; no claim of identical line endings.",
+      "anchor": {
+        "start": 1191,
+        "expected": "the blood [illegible]",
+        "before": "le]\nthe vena ca [illegible]\n",
+        "after": "\nleft femora [illegible]\narm"
+      }
+    },
+    {
+      "scan": 239,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=239",
+      "region": "candidate concern, whole page",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The flap leaves “lines” exposed. Scan 235 preserves the complete body text, including “lines show” and the blood passage. Occlusion differs between views; no claim of identical line endings.",
+      "anchor": {
+        "start": 404,
+        "expected": "lines [illegible]",
+        "before": "legible]\nto the [illegible]\n",
+        "after": "\nnutrition and [illegible]\na"
+      }
+    },
+    {
+      "scan": 245,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=245",
+      "region": "narrow left text column, roughly upper-middle to lower-middle of page (about 30 lines)",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The left column does carry print under the manikin flap: line beginnings only, e.g. 'position', 'head is', 'ately b', 'and un', 'comme', 'Re', 'L', 'the lun', 'nutrition and', 'and blue vess', 'Lower do', 'the ramificatio', 'tem. It will be', 'the auricles and', 'On raising', 'the gall-bladde', 'one being cut', 'ureters can', 'the vena cav', 'left femora', 'arm, they' (about 42 lines, last line at the flap's lower edge). These fragments sequence-match the retained scan 235 text word for word ('respective positions', 'the head is moved', 'Immediately below', 'and uniting', 'commencement', 'Raising the first leaf', 'Lifting this section', 'the lungs and heart', 'nutrition and building up', 'Between the red and blue vessels', 'Lower down', 'the ramifications of the bronchials', 'the system. It will be', 'the auricles and ventricles', 'On raising this leaf', 'the gall-bladder', 'one being cut open', 'Between the ureters', 'the vena cava', 'right and left femoral', 'each arm, they are called'). The heading and opening words of the first paragraph (above 'ered by') and all line endings are hidden by the overlay, but the full text is supplied in the retained source, so the transcription's omission is covered by that retention and nothing further is recoverable from this scan.",
+      "anchor": {
+        "start": 0,
+        "expected": "[blank page]",
+        "before": "",
+        "after": "\n"
+      }
+    },
+    {
+      "scan": 247,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=247",
+      "region": "Whole page body: right-hand remainder of every text line beneath the torso flap and organ flap",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The torso-shaped flap and the smaller organ flap are shut, so only the left-hand word-ends of each line are printed visible in the scan; every visible fragment matches the retained scan 235 text at the same positions: 'ered by' = 'covered by the skin', 'head is' = 'the head is moved', 'comme' = 'the commencement', 'the lun' = 'the lungs', 'nutrition and' and 'and blue vess' = 'for the nutrition and' / 'the red and blue vessels', 'tem. It will be' = 'the system. It will be', 'On raising' = 'On raising this leaf', 'the food is grou' = 'the food is ground up', 'the gall-bladder' = 'the gall-bladder which', 'one being cut ' = 'one being cut open', 'ureters can' = 'Between the ureters can', 'left femora' = '\"right and left femoral.\"', 'arm, they ' = 'to each arm, they are called'. The visible print contains no words or letters absent from the retained source, so nothing is lost or misread; the [illegible] markers correctly flag flap-covered print and the full text is supplied by the retained block. Not confirmed as illegible, since no uncertainty remains to preserve.",
+      "anchor": {
+        "start": 1033,
+        "expected": "arm, they [illegible]",
+        "before": "ble]\nleft femora[illegible]\n",
+        "after": "\n\n[Figure: blank reverse sid"
+      }
+    },
+    {
+      "scan": 250,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=250",
+      "region": "Left margin, first word of paragraph beginning 'prescription commonly known as Hope's mixture' (mid-page, after 'Take one every two hours,')",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "In the left margin before 'prescription' only faint, degraded traces (letter tops, at most 2–3 characters wide) are visible; they cannot be read with certainty as 'A' or 'The'. The finding is correctly preserved as marked uncertainty; nothing else is lost, the rest of the line and sentence are fully legible.",
+      "anchor": {
+        "start": 591,
+        "expected": "[?A?] prescription commonly known as Hope's mixture",
+        "before": " Take one every two hours,\n\n",
+        "after": " is often beneficial; it is "
+      }
+    },
+    {
+      "scan": 254,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=254",
+      "region": "middle quoted paragraph, line beginning 'without producing the least' (right-center of page)",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed line 'without producing the least manif station of narcotism' is fully legible; the wide gap is a typesetting spacing artifact, not an uncertain word, so the uncertainty markup is unwarranted.",
+      "anchor": {
+        "start": 2066,
+        "expected": "the least [?manifestation?] of narcotism",
+        "before": "eral days without producing ",
+        "after": "; and the patient was a pers"
+      },
+      "reading": "the least manifestation of narcotism"
+    },
+    {
+      "scan": 260,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=260",
+      "region": "top-left caption, figure number at start of first line (below the first left-column figure)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The figure number at the start of the first left-column caption is heavily inked and blurred; only a three-glyph block ending in a '1'-like stroke is discernible, so '281' is plausible but not visually certain. The bracketed-question-mark reading '[?281?]' correctly preserves this uncertainty; the other captions (280, 277, 279, 278, 282) are legible and match the transcription.",
+      "anchor": {
+        "start": 0,
+        "expected": "[?281?].—A view of the muscles of the Tongue",
+        "before": "",
+        "after": " as seen in its lower surfac"
+      }
+    },
+    {
+      "scan": 274,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=274",
+      "region": "Thread Worms paragraph 1, line 3, end of line ('varying from ¼ to ½')",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Line reads 'varying from ¼ to ½' with a clearly printed vulgar fraction one-half at the line end; the uncertainty markers are unnecessary.",
+      "anchor": {
+        "start": 551,
+        "expected": "varying from ¼ to [?½?] an inch in length",
+        "before": "maller than the round worm, ",
+        "after": ". They, like the round worms"
+      },
+      "reading": "varying from ¼ to ½ an inch in length"
+    },
+    {
+      "scan": 277,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=277",
+      "region": "last paragraph, penultimate line, near right margin",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Penultimate line of the last paragraph ends '...may be tried, if other means are found'; the word is printed in full at the right margin, with 'm', 'e', 'a', 'n' clearly legible and the final 's' only slightly worn by ink spread at the line end, so the printed word 'means' is fully readable and the uncertainty brackets are not warranted.",
+      "anchor": {
+        "start": 2374,
+        "expected": "if other [?means?] are found inefficient.",
+        "before": " several days may be tried, ",
+        "after": "\n"
+      },
+      "reading": "if other means are found inefficient."
+    },
+    {
+      "scan": 344,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=344",
+      "region": "second centered subhead, lower third of page",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "In the heading the small rounded glyph after Tuber is filled in. The following body spelling cannot settle a possible typographic difference. Preserve both the transcription and the disputed heading observation.",
+      "anchor": {
+        "start": 1369,
+        "expected": "## Tuberculous Meningitis.",
+        "before": "arts of the face and body.\n\n",
+        "after": "\n\nThis is a form of inflamma"
+      }
+    },
+    {
+      "scan": 349,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=349",
+      "region": "running head, upper right page number",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The running-head page number at upper right is printed in bold old-style figures reading clearly as 297; the first digit is legible as 2 with only minor ink irregularity, so the uncertainty brackets are not warranted.",
+      "anchor": {
+        "start": 0,
+        "expected": "APOPLEXY. [?297?]",
+        "before": "",
+        "after": "\n\nindeed may finally recover"
+      },
+      "reading": "APOPLEXY. 297"
+    },
+    {
+      "scan": 359,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=359",
+      "region": "lower third, first line of the paragraph beginning 'In other epileptic attacks', left of the indent",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Scan shows a clearly printed opening double quotation mark in the indent before 'In other epileptic attacks', and the supplied Markdown already begins that line with \"In other epileptic attacks and closes after 'had done.'; no omission exists.",
+      "anchor": {
+        "start": 1885,
+        "expected": "\"In other epileptic attacks sudden delirium occurs",
+        "before": "movements having occurred.\n\n",
+        "after": ", continues for a few second"
+      }
+    },
+    {
+      "scan": 362,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=362",
+      "region": "Catalepsy paragraph, line beginning 'on the floor, in a sitting posture,'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The printed line 'on the floor, in a sitting posture, with the feet, raised, so that the' is sharply legible in the Catalepsy paragraph: 'feet' is clearly printed and followed by a comma. The transcription's '[?feet?]' placeholder is resolvable and the comma is omitted.",
+      "anchor": {
+        "start": 1918,
+        "expected": "with the [?feet?] raised, so that the",
+        "before": "loor, in a sitting posture, ",
+        "after": " entire weight of the body r"
+      },
+      "reading": "with the feet, raised, so that the"
+    },
+    {
+      "scan": 364,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=364",
+      "region": "last paragraph, penultimate line, start: 'source.' following the line ending 'th-'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed line ends with hyphenated 'th-' and next line begins 'source.'; 'this' is fully legible at line end, so the bracketed uncertainty is unfounded. The finding also notes it as the penultimate line start; in the scan the final printed line ends with 'There is', so that transcription ending is consistent.",
+      "anchor": {
+        "start": 2359,
+        "expected": "[?this?] source.",
+        "before": "to ascribe the affection to ",
+        "after": " In other cases St. Vitus' d"
+      },
+      "reading": "this source."
+    },
+    {
+      "scan": 372,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=372",
+      "region": "final paragraph, second-to-last line, right end",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Final line of the page ends at the right margin with 'marked spasm' followed by 'of the larynx.' on the next line; the printed word is clearly singular 'spasm' with no trailing 's', so the brackets, question marks, and plural are unwarranted.",
+      "anchor": {
+        "start": 2478,
+        "expected": "unless there be marked [?spasms?] of the larynx.",
+        "before": "not be the genuine disease, ",
+        "after": "\n"
+      },
+      "reading": "unless there be marked spasm of the larynx."
+    },
+    {
+      "scan": 378,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=378",
+      "region": "page header, top left",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The page header clearly prints the page number 326 at top left, left of the running title 'DISEASES OF THE NERVOUS SYSTEM.'; the digits are fully legible, so the uncertainty markers are unwarranted and should be removed.",
+      "anchor": {
+        "start": 0,
+        "expected": "[?326?] DISEASES OF THE NERVOUS SYSTEM.",
+        "before": "",
+        "after": "\n\nalcohol, and yet chronic a"
+      },
+      "reading": "326 DISEASES OF THE NERVOUS SYSTEM."
+    },
+    {
+      "scan": 383,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=383",
+      "region": "Treatment paragraph, line 7, after 'in other cases'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "In the scan line beginning 'delirium ; in other cases', the words 'it will' are printed in faded ink but legible: 'it' shows clear t stem and 'will' shows w-i-l-l letterforms before 'be necessary to put him in a straight'. The transcription's bracketed reading '[?it will?]' is faithful to the print and its marking of uncertainty is appropriate for the faint ink; nothing is omitted.",
+      "anchor": {
+        "start": 622,
+        "expected": "in other cases [?it will?] be necessary to put him in a straight jacket",
+        "before": "lent parts of his delirium; ",
+        "after": ", or in a padded room. In ge"
+      },
+      "reading": "in other cases it will be necessary to put him in a straight jacket"
+    },
+    {
+      "scan": 458,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=458",
+      "region": "bottom center of plate, beneath the illustration",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Printed caption 'TIÑA.' over 'RINGWORM.' is centered at the bottom of the plate, beneath the figure; both lines and wording match the transcription exactly. The bracketed figure description is a modern editorial description, not historical print, so its placement is not a transcription discrepancy. The only deviation is that the printed caption follows the figure rather than precedes it; the transcription's caption-before-description order is an accepted layout convention, but no printed content is omitted or misread.",
+      "anchor": {
+        "start": 6,
+        "expected": "RINGWORM.",
+        "before": "TIÑA.\n",
+        "after": "\n\n[Figure: back view of a ch"
+      }
+    },
+    {
+      "scan": 497,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=497",
+      "region": "First prescription, line 2, after 'Sulphate of'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "In the second prescription line 'Sulphate of ...,', the word after 'of' is smudged/blurred; a short lowercase form of roughly four letters is visible, consistent in shape with 'iron' but not legibly resolved, so the bracketed uncertainty '[?iron?]' is preserved as marked; the lost word is the name of the sulphate salt.",
+      "anchor": {
+        "start": 1176,
+        "expected": "Sulphate of [?iron?]",
+        "before": "nesia, | Three drachms. |\n| ",
+        "after": ", | Forty grains. |\n| Dilute"
+      }
+    },
+    {
+      "scan": 547,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=547",
+      "region": "paragraph 1, line 4, right of 'white'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The finding is not borne out: the Markdown already reads 'white population syphilis remained' with no comma, matching print line 4 ('islands had received a considerable white population syphilis remained'), where no punctuation is visible after 'population'. Transcription is faithful as written; no change needed.",
+      "anchor": {
+        "start": 241,
+        "expected": "considerable white population syphilis remained almost unknown",
+        "before": "hese islands had received a ",
+        "after": ", so far, at least, as the n"
+      }
+    },
+    {
+      "scan": 548,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=548",
+      "region": "Paragraph 2, line 2, after 'political upheaval — such as a war or revolution —'",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The print shows 'is followed by' in italic type on the line 'political upheaval — such as a war or revolution — is followed by', while the transcription sets it in roman; the wording itself matches.",
+      "anchor": {
+        "start": 613,
+        "expected": "revolution — is followed by marked increase",
+        "before": "upheaval — such as a war or ",
+        "after": " in the extent and severity "
+      }
+    },
+    {
+      "scan": 623,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=623",
+      "region": "third paragraph, final line, end of sentence after 'œsophagus'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Final line of the third paragraph reads 'the larynx and the front tracheæ.' in clear print; the word is legible and the bracketed query marks are unwarranted.",
+      "anchor": {
+        "start": 3519,
+        "expected": "the larynx and the front [?tracheæ?]",
+        "before": "ctions with the epiglottis, ",
+        "after": ".\n\nOn the next leaf are the "
+      },
+      "reading": "the larynx and the front tracheæ"
+    },
+    {
+      "scan": 625,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=625",
+      "region": "text fragment lines 1, 16, 23, 24",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "The exposed starts “The skin”, “plate in”, “The processes and cavities” and “shown, with the cushions w” match the head text retained on scan 623.",
+      "anchor": {
+        "start": 508,
+        "expected": "The processes and [?cavities?]",
+        "before": "ront of [?it?] [illegible]\n\n",
+        "after": " [illegible]\n\nshown, with th"
+      }
+    },
+    {
+      "scan": 625,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=625",
+      "region": "flap interior, center of page",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Only mottling and a fold line on the flap interior. No legible print there.",
+      "anchor": {
+        "start": 26,
+        "expected": "forehead ; [illegible]",
+        "before": "The [?skin?] [illegible]\n\n",
+        "after": "\n\nthe [?sutures?] [illegible"
+      }
+    },
+    {
+      "scan": 625,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=625",
+      "region": "right edge of each text line under flap",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Physical obstruction, not a subject change. The same lines continue unobscured on 623, including the processes and cavities of the head.",
+      "anchor": {
+        "start": 346,
+        "expected": "plate in [illegible]",
+        "before": "egible]\n\nteeth [illegible]\n\n",
+        "after": "\n\nhead. [?At?] [illegible]\n\n"
+      }
+    },
+    {
+      "scan": 628,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=628",
+      "region": "inside the corpus callosum arch, just below the CORPUS CALLOSUM label (approx x 690,y 520 displayed)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The small dark mark within the arch under the corpus callosum label is too blurred to distinguish letters.",
+      "anchor": {
+        "start": 26,
+        "expected": "CORPUS CALLOSUM",
+        "before": "SCALP\n\nCEREBRUM\n\n(BRAIN)\n\n",
+        "after": "\n\n[?OPTIC THALAMUS?]\n\nCEREBE"
+      }
+    },
+    {
+      "scan": 629,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=629",
+      "region": "line 5 (below 'and bl')",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Printed line reads 'impri' only; the visible fragment should be given rather than a full-word guess. Retained source has 'imprints on the forehead', so the fragment is consistent.",
+      "anchor": {
+        "start": 277,
+        "expected": "[?imprint?] [illegible]",
+        "before": "\nand [?blood?] [illegible]\n\n",
+        "after": "\n\nlar [illegible]\n\nit [illeg"
+      }
+    },
+    {
+      "scan": 629,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=629",
+      "region": "line 4",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Printed line reads 'and bl'; 'and' is faithful and 'bl' is covered by the [?blood?] guess (retained source: 'blood vessels'). Substance aligned; no change to transcription text needed beyond convention.",
+      "anchor": {
+        "start": 250,
+        "expected": "and [?blood?] [illegible]",
+        "before": "The [?nerves?] [illegible]\n\n",
+        "after": "\n\n[?imprint?] [illegible]\n\nl"
+      }
+    },
+    {
+      "scan": 629,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=629",
+      "region": "line 21",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Printed 'line fo' and 'head. Abo' are visible; guesses match the retained source ('line of the epicranium', 'Above is the line'). The findings raise two separate lines but both guesses are supported by the retained text, so the readings are faithful.",
+      "anchor": {
+        "start": 590,
+        "expected": "head. [?Above?] [illegible]",
+        "before": "ble]\n\nplate in [illegible]\n\n",
+        "after": "\n\nfront to [?back?] [illegib"
+      }
+    },
+    {
+      "scan": 629,
+      "finding": 4,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=629",
+      "region": "line 28",
+      "layer": "edited-markdown",
+      "action": "retained",
+      "reason": "Printed 'cushions wh', 'the sal', 'the divi' are visible; the guesses match the retained source ('which separate', 'salivary glands', 'divisions of the cranium'). Guesses are supported, not invented.",
+      "anchor": {
+        "start": 768,
+        "expected": "shown, with the cushions [?which?] [illegible]",
+        "before": "d [?cavities?] [illegible]\n\n",
+        "after": "\n\ninjury to the delicate spi"
+      }
+    },
+    {
+      "scan": 630,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=630",
+      "region": "shaded region behind and above the ear, left of the white forehead group",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The shaded stippled region behind and above the ear carries faint curved lettering: COMPARATIVENESS above the ear and ACQUISITIVENESS, SECRETIVENESS and DESTRUCTIVENESS are partially discernible, but the remaining labels (including any reading ANIMAL, and HUMAN NATURE which appears only in the white forehead group) cannot be resolved from the print; the transcription's uncertainty is preserved without inventing words.",
+      "anchor": {
+        "start": 164,
+        "expected": "ANIMAL",
+        "before": "\n\nAGREEABLENESS\n\nCAUSALITY\n\n",
+        "after": "\n\nACQUISITIVENESS\n\nSECRETIVE"
+      }
+    },
+    {
+      "scan": 670,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=670",
+      "region": "last paragraph, penultimate line, after 'is too s' (right margin, smudged)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "At the end of the penultimate line the print is visible only through 'is too s'; the remainder of the line is covered by a dark blot, so the word cannot be read from the print. Keep the bracketed uncertainty; the suggested reading is unsupported by visible print.",
+      "anchor": {
+        "start": 2168,
+        "expected": "is too [?shallow?]",
+        "before": "the eye is not deep enough, ",
+        "after": ", causing the retina to occu"
+      }
+    },
+    {
+      "scan": 670,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=670",
+      "region": "last line, after 'unnaturally near to t' (right margin, smudged)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "At the end of the last line the print reads through 'unnaturally near to t'; the following characters are obscured by the same dark blot, so nothing beyond the initial 't' can be confirmed. Keep the bracketed uncertainty as marked.",
+      "anchor": {
+        "start": 2228,
+        "expected": "unnaturally near to [?the lens?]",
+        "before": "retina to occupy a position ",
+        "after": ".\n"
+      }
+    },
+    {
+      "scan": 723,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=723",
+      "region": "caption 604, first line",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Caption 604 first line reads 'A view of the Labyrinth in an inverted position,' and the Markdown reads identically; the finding's two spellings are the same string, so there is no discrepancy to resolve.",
+      "anchor": {
+        "start": 5,
+        "expected": "A view of the Labyrinth in an inverted position",
+        "before": "604.—",
+        "after": ", laid open so as to show th"
+      }
+    },
+    {
+      "scan": 744,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=744",
+      "region": "label beneath the kidney drawing, lower left of plate",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The printed label beneath the kidney drawing at lower left clearly reads 'Kidneys.' (plural), while the transcription has the singular 'Kidney.'",
+      "anchor": {
+        "start": 63,
+        "expected": "Kidney.",
+        "before": "all Bladder Open.\n\nSpleen.\n\n",
+        "after": "\n\nIntestines.\n\nBladder.\n\n[Fi"
+      },
+      "reading": "Kidneys."
+    },
+    {
+      "scan": 821,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=821",
+      "region": "figure description, whole plate",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The plate has eight engravings, not six: top left a broken elbow with the forearm bone detached upward; two upper-arm bone views top right (whole bone, and its lower end fractured at the joint); a hand and forearm; and four lower-row views of radius/ulna with fractures, the rightmost ending in a foot with toes. The only printed text is the caption BROKEN BONES.",
+      "anchor": {
+        "start": 15,
+        "expected": "[Figure: plate of six engravings showing fractured bones — a broken elbow joint, an upper arm bone, a hand and wrist with a deformity at the wrist, and three views of forearm bones with fractures.]",
+        "before": "BROKEN BONES.\n\n",
+        "after": "\n"
+      }
+    },
+    {
+      "scan": 874,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=874",
+      "region": "indented line below 'plished by the dressing.', right end: 'kept the'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Printed line reads 'kept the' followed by a short blurred cluster (roughly two or three faint marks) before the period; no letters of 'there' can be resolved, so the uncertain marker is warranted but the guess 'there' is unsupported. Preserve uncertainty; the final word of the sentence (a short adverb/pronoun) is lost.",
+      "anchor": {
+        "start": 2043,
+        "expected": "drawn down into its position and kept [?there?].",
+        "before": "The lower fragment is to be ",
+        "after": "\n\nThe hand must be prevented"
+      }
+    },
+    {
+      "scan": 921,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=921",
+      "region": "paragraph 5, line 2 (first word)",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Line 2 of the fifth paragraph reads clearly at line start: 'one is displaced downward and lies in the armpit.' The word is fully legible; the '[?bone?]' placeholder is an incorrect reading, so the uncertainty marker is replaced with the printed word.",
+      "anchor": {
+        "start": 816,
+        "expected": "the head of the [?bone?] is displaced downward",
+        "before": "islocation is that in which ",
+        "after": " and lies in the armpit. The"
+      },
+      "reading": "the head of the one is displaced downward"
+    },
+    {
+      "scan": 928,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=928",
+      "region": "stiffness paragraph, 7th text line, end of line after 'after the'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Line end reads 'after the dislo-' with the word smudged but the 'dislo' letterforms faintly discernible and a trailing hyphen; the next line begins 'tion is reduced.', so the bracketed uncertain reading [?dislocation?] is a faithful transcription of the degraded print and the uncertainty marker should stand.",
+      "anchor": {
+        "start": 1002,
+        "expected": "after the [?dislocation?] is reduced",
+        "before": "entations for a week or two ",
+        "after": ". The arm should be carried "
+      }
+    },
+    {
+      "scan": 952,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=952",
+      "region": "first paragraph, line 3",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "After “prevent the” only the ending “pe” survives clearly; do not expand it from context.",
+      "anchor": {
+        "start": 189,
+        "expected": "prevent the [?escape?]",
+        "before": "closed and strong enough to ",
+        "after": " of the bowel from the abdom"
+      }
+    },
+    {
+      "scan": 970,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=970",
+      "region": "bottom center page number, below last line 'described on a previous page.'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Enlargement of the bottom folio shows 853: the final numeral has two curved lobes and a descender, not the straight stem of a 1.",
+      "anchor": {
+        "start": 0,
+        "expected": "853",
+        "before": "",
+        "after": "\n\n# POISONS AND THEIR ANTIDO"
+      }
+    },
+    {
+      "scan": 1032,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1032",
+      "region": "last paragraph, line 9, end of line ('...the usual enlargement,')",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Print ends the line with a low comma after 'enlargement' (no raised period) and the next line starts with lowercase 'and if this happen during the first month', so the sentence continues; the transcription's period is wrong.",
+      "anchor": {
+        "start": 1974,
+        "expected": "quite closely the usual enlargement. and if this happen",
+        "before": "testines which may simulate ",
+        "after": " during the first month or t"
+      },
+      "reading": "quite closely the usual enlargement, and if this happen"
+    },
+    {
+      "scan": 1037,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1037",
+      "region": "last paragraph, second line from bottom, after 'unusual'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "In the last paragraph, second line from bottom, the word after 'unusual' is printed in a lighter-inked but readable form; initial 'fee' and final 's' are clear and the word's shape and length match 'feelings', so the uncertainty brackets are not warranted.",
+      "anchor": {
+        "start": 2490,
+        "expected": "unusual [?feelings?] of languor",
+        "before": " the same time, there occur ",
+        "after": " and debility, there is caus"
+      },
+      "reading": "unusual feelings of languor"
+    },
+    {
+      "scan": 1062,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1062",
+      "region": "para 2, line 1, after 'allowed complete'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "In the second paragraph, first line, the word after 'complete' is printed as 'liberty' followed by 'as to position'; the middle letters are faint in the scan but the ending '-ty' and the faint stems of 'liber' are visible, so the word is legible and the uncertainty markers are unwarranted.",
+      "anchor": {
+        "start": 660,
+        "expected": "allowed complete [?liberty?] as to position",
+        "before": " labor, the woman should be ",
+        "after": ", food, drink, etc. Care sho"
+      },
+      "reading": "allowed complete liberty as to position"
+    },
+    {
+      "scan": 1072,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1072",
+      "region": "Para 1, line 8, after 'warm wa'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Print shows 'a simple enema of warm wa' then a damaged blank space before the comma; only a faint fragment of a final letter remains. The word ending (most of 'water') is lost and not legible, so the marked uncertainty must be preserved.",
+      "anchor": {
+        "start": 779,
+        "expected": "a simple enema of warm [?water?], with or without",
+        "before": "els move spontaneously; and ",
+        "after": " the usual addition of soap "
+      }
+    },
+    {
+      "scan": 1072,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1072",
+      "region": "Para 2, line 5, between 'directs' and 'attention'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Print shows 'a physician directs' followed by a blank gap and faint partial strokes before 'ttention'; neither 'his' nor the initial 'a' is visible. The gap content is lost, so the marked uncertainty must be preserved.",
+      "anchor": {
+        "start": 1195,
+        "expected": "to which a physician directs [?his attention?] in his first visits",
+        "before": " is one of the first points ",
+        "after": " after delivery; in the abse"
+      }
+    },
+    {
+      "scan": 1199,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1199",
+      "region": "Plate 2, Fennel paragraph, last line",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed line reads 'relieve the griping pain of' then 'colic ;' on the next line; 'pain' is singular with no question marks, so the bracketed uncertainty is not warranted.",
+      "anchor": {
+        "start": 1475,
+        "expected": "relieve the griping [?pains of?] colic;",
+        "before": ". They are also employed to ",
+        "after": " the drug is usually given a"
+      },
+      "reading": "relieve the griping pain of colic;"
+    },
+    {
+      "scan": 1201,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1201",
+      "region": "Calamus paragraph, line 1 (below Henbane paragraph)",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed Calamus paragraph reads 'used for the' at line end and 'the relief of flatulent colic' on the next line; only one 'the' appears, so the Markdown's doubled 'the the' is a transcription error.",
+      "anchor": {
+        "start": 363,
+        "expected": "sometimes used for the the relief of flatulent colic",
+        "before": "—An infusion of the root is ",
+        "after": " in children.\n\n*Sage.*—An in"
+      },
+      "reading": "sometimes used for the relief of flatulent colic"
+    },
+    {
+      "scan": 1202,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1202",
+      "region": "below each of the four captions in transcription",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The letters are genuinely printed on the plate, but only as small italic reference labels inside the drawings (scurvy-grass: a, b, c; colchicum: none clearly visible; garlic: a, b, c, d, e; horse-radish: a, b, c, d, e); no standalone letter rows appear below the captions, so the finding that they are in-drawing labels is accurate as observed.",
+      "anchor": {
+        "start": 15,
+        "expected": "a b c",
+        "before": "Scurvy-grass.\n\n",
+        "after": "\n\n[Figure: flowering stem of"
+      }
+    },
+    {
+      "scan": 1206,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1206",
+      "region": "caption below upper-left figure, directly under the flower details",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed caption ends at Buckth without a secure period. Small letters in the flower details are not part of the caption.",
+      "anchor": {
+        "start": 0,
+        "expected": "Bucktha b",
+        "before": "",
+        "after": "\n\n[Figure: branch of bucktho"
+      },
+      "reading": "Buckth"
+    },
+    {
+      "scan": 1207,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1207",
+      "region": "Peony figure, round seed details at left of stem",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Tiny specks at the left of the two round seed details are visible but no letter shape can be resolved; only the round seed and its section are certain, and any lettering there is lost.",
+      "anchor": {
+        "start": 54,
+        "expected": "with small lettered details of the flower parts and seed.",
+        "before": "lower with stem and leaves, ",
+        "after": "]\n\nSt. John's Wort.\n\n[Figure"
+      }
+    },
+    {
+      "scan": 1207,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1207",
+      "region": "Peony figure, small dissected flower detail below the leaves",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The small dissected flower detail below the leaves shows stamens and segments but no legible letter or numeral can be made out; the transcription's lettering claim cannot be supported from visible print.",
+      "anchor": {
+        "start": 8,
+        "expected": "[Figure: a peony flower with stem and leaves",
+        "before": "Peony.\n\n",
+        "after": ", with small lettered detail"
+      }
+    },
+    {
+      "scan": 1210,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1210",
+      "region": "Barberry detail cluster, right of Hemlock stem section (small oval fruit, two flowers, pistil)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Barberry cluster: a small letter is printed to the right of the oval fruit (reads like 'a' or 'e') and a letter is printed below the pistil drawing (reads like 'b' or 'd'); the two flowers and the large oval fruit bear no visible label. The listed 'b, c, d, e' is neither fully supported nor fully refuted; the letter forms are too small and faint to read with confidence and the missing letters are not visible in print.",
+      "anchor": {
+        "start": 241,
+        "expected": "details of flower and seed labelled b, c, d, e",
+        "before": "r clusters and berries, and ",
+        "after": ".]\n\nElder.\n\n[Figure: elder b"
+      }
+    },
+    {
+      "scan": 1210,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1210",
+      "region": "Elder detail cluster (single berry, flower, flower bud, stamens, large oval fruit)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Elder details (single berry, flower, bud, stamen cluster, large oval fruit): no letter labels are visible beside any of them in the scan; the listed a, b, c, d, e are not supported by visible print, but whether the letters were omitted in print or lost in scanning cannot be determined from this image.",
+      "anchor": {
+        "start": 393,
+        "expected": "details of flower and fruit labelled a, b, c, d, e",
+        "before": "nd a bunch of berries, with ",
+        "after": ".]\n\nOak.\n\n[Figure: oak branc"
+      }
+    },
+    {
+      "scan": 1210,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1210",
+      "region": "Oak detail cluster (oval fruit, acorn, seedling leaf, catkin)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Oak cluster: a faint letter-like mark is printed beside the oval fruit (upper left of it) and another near the top of the acorn; the seedling leaf and catkin show no clear label and no 'c' is visible anywhere in the cluster. The listed 'a, b, d' is consistent with two faint marks and an absent c, but the letter forms themselves are not legible enough to verify each one.",
+      "anchor": {
+        "start": 525,
+        "expected": "details labelled a, b, d",
+        "before": "s and hanging catkins, with ",
+        "after": ".]\n"
+      }
+    },
+    {
+      "scan": 1231,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1231",
+      "region": "table header, right column, line 'For Child's Dose see page'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The small italic line under 'Dose for Adult.' in the right header column is legible at scan resolution and reads 'For Child's Dose see page 1088.' with a terminal period; the four digits 1-0-8-8 are distinct and the [illegible] marker is unfounded.",
+      "anchor": {
+        "start": 83,
+        "expected": "For Child's Dose see page [illegible]",
+        "before": "operties. | Dose for Adult. ",
+        "after": " |\n|---|---|---|\n| Colchicum"
+      },
+      "reading": "For Child's Dose see page 1088."
+    },
+    {
+      "scan": 1248,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1248",
+      "region": "beneath engraving, centre-left, just above 'ROCHDALE PAIL CLOSET.' caption",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "A tiny script credit line is printed on the ground line beneath the engraving, immediately above the caption; at this resolution only a few letter-like strokes are discernible (possibly initials followed by a short 'del.'/'lith.'-type word), but no character can be read with confidence. Transcription omits it; the lost material is a short draughtsman/engraver signature, not body text, and should remain marked as an unread credit rather than guessed.",
+      "anchor": {
+        "start": 1165,
+        "expected": "[Figure: engraving of a wooden outdoor pail closet",
+        "before": " mixed with the excrement.\n\n",
+        "after": " with a sloping roof, its do"
+      }
+    },
+    {
+      "scan": 1256,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1256",
+      "region": "at the water-closet fixtures on both floors, where the fixture meets the soil-pipe",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "At both water-closet fixtures (one per floor, right of the soil-pipe) a very small faint mark sits beside the fixture; it resembles 'W C' but is too small and blurred to read with certainty. The Markdown 'W C' is a plausible but unverifiable reading; keep as an uncertainty, since the printed label, if present, is lost in the scan's resolution.",
+      "anchor": {
+        "start": 228,
+        "expected": "Bath\n\nW C",
+        "before": "ent temperatures.\n\nA\n\nB\n\nK\n\n",
+        "after": "\n\nSewer\n\n[Figure: sectional "
+      }
+    },
+    {
+      "scan": 1256,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1256",
+      "region": "inner vent pipe beside the chimney, upper floor",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "On the inner vent pipe beside the chimney, upper floor, there is a tiny dark mark on the pipe at about mid-height; it is consistent with a letter 'K' but cannot be resolved into legible characters. The Markdown 'K' is retained as an uncertain reading; the label, if printed, is not recoverable from this scan.",
+      "anchor": {
+        "start": 219,
+        "expected": "A\n\nB\n\nK",
+        "before": "to different temperatures.\n\n",
+        "after": "\n\nBath\n\nW C\n\nSewer\n\n[Figure:"
+      }
+    },
+    {
+      "scan": 1263,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1263",
+      "region": "figure, upper left, above and left of LEAD TRAP.",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Dense marks at the left end of a heavy diagram rule cannot be read as FLOOR; keep that conjecture uncertain.",
+      "anchor": {
+        "start": 821,
+        "expected": "[?FLOOR?]",
+        "before": "r.\nCopper Pan\n2\" LEAD VENT.\n",
+        "after": "\nLEAD TRAP.\n[Figure: section"
+      }
+    },
+    {
+      "scan": 1263,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1263",
+      "region": "figure, horizontal bar left of trap, just above LEAD TRAP.",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The horizontal stroke is part of the drawing; no separate legible label above LEAD TRAP. CROCKERY BOWL. matches the print.",
+      "anchor": {
+        "start": 756,
+        "expected": "CROCKERY BOWL.",
+        "before": "T\nAnnular Ventilating Tube.\n",
+        "after": "\nAIR DRAFT\nIron Receiver.\nCo"
+      }
+    },
+    {
+      "scan": 1264,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1264",
+      "region": "figure, lower left below ground hatching",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The line 'A C S X P K D TECO.' is not a printed label list but a jumbled transcription of the figure letters. In the scan the letters visible in the figure are T (top of wall), C (seat), X (scavenger's space), A (hydrant, with a small illegible mark beside it at the plug), K (opening), D (drain); a faint engraver-signature-like mark below the ground hatching reads approximately 'TECo' and is not a letter label. S and P are not clearly identifiable; the plug is marked only by a tiny mark near A.",
+      "anchor": {
+        "start": 937,
+        "expected": "A C S X P K D TECO.",
+        "before": " kept clean by the users.\"\n\n",
+        "after": "\n\n[Figure: sectional view of"
+      }
+    },
+    {
+      "scan": 1264,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1264",
+      "region": "figure, letter near top center-right and plug mark",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The letter at the top of the brick wall is a serif capital that reads T rather than S (crossbar visible at top, no curve). The small mark at the plug beside A is too small and blurred to read; it cannot be confirmed as P and should remain marked as uncertain rather than asserted.",
+      "anchor": {
+        "start": 958,
+        "expected": "[Figure: sectional view of a trough closet",
+        "before": "ers.\"\n\nA C S X P K D TECO.\n\n",
+        "after": ", showing the seat, the trou"
+      }
+    },
+    {
+      "scan": 1279,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1279",
+      "region": "centred caption directly below the skeleton illustration, above the 'There are in the adult human skeleton' paragraph",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Centred caption below the skeleton prints 'FIGURE 13.' in small capitals (initial cap larger) with a final period; the numeral 13 is clearly legible, so brackets and question marks are unfounded.",
+      "anchor": {
+        "start": 150,
+        "expected": "FIGURE [?13?].",
+        "before": "ce are called mixed bones.\n\n",
+        "after": "\n\n[Figure: front view of a f"
+      },
+      "reading": "FIGURE 13."
+    },
+    {
+      "scan": 1287,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1287",
+      "region": "Lower-left column, below the two bone engravings (labels FIG. 23. and FIG. 24.)",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "Below the two engravings the page prints the labels 'FIG. 23.' and 'FIG. 24.' followed by two full numbered captions, none of which appear in the Markdown; the bracketed [Figure: ...] description is modern, not print. The small numerals 1–9 / 1–8 on the engravings are visible but their exact placement is not clearly legible, so only the caption text is supplied.",
+      "anchor": {
+        "start": 1892,
+        "expected": "[Figure: two forearm bones, the radius (Fig. 23) and the ulna (Fig. 24), shown upright with numbered parts.]",
+        "before": "radial side, are the scap.\n\n",
+        "after": "\n"
+      },
+      "reading": "FIG. 23. FIG. 24. FIGURE 23.—Anterior view of radius of right side ; 1, cylindrical head ; 2, surface for lesser sigmoid cavity of the ulna ; 3, neck of the radius ; 4, its tubercle, for insertion of biceps muscle ; 5, interosseous ridge ; 6, concavity for lower end of the ulna ; 7, carpal surface ; 8, styloid process ; 9, surface for pronator quadratus muscle. FIGURE 24.—Anterior view of ulna of the left side ; 1, olecranon process ; 2, greater sigmoid cavity ; 3, coronoid process ; 4, lesser sigmoid cavity ; 5, external surface ; 6, ridge for interosseous ligament ; 7, small head for the radius ; 8, carpal surface."
+    },
+    {
+      "scan": 1305,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1305",
+      "region": "Markdown line after Figure 42 caption (between caption and THE ARTERIES heading)",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The page shows no printed text line between the Figure 42 caption and the THE ARTERIES. heading; the caption ends with 'extensor brevis digitorum.' and the heading follows. The numerals 14, 13, 12, 1, 7, 9, 10 etc. are only small label figures scattered on the engraving, not a text line; the stray line is spurious OCR of those labels and should be removed.",
+      "anchor": {
+        "start": 2333,
+        "expected": "14 10 9 9 12 13",
+        "before": "extensor brevis digitorum.\n\n",
+        "after": "\n\n[Figure: engraving of the "
+      }
+    },
+    {
+      "scan": 1306,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1306",
+      "region": "Figure 43, top left label above the vertex",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Above the vertex two small printed labels appear, reading 12 (left) and 16 (right); the printed caption glosses 12 as the transverse facial artery, so the label list value 12 is as printed; the 12 on the face is a separate leader and is not altered.",
+      "anchor": {
+        "start": 526,
+        "expected": "12 10\n21",
+        "before": "nt to the main vessel. The\n\n",
+        "after": "\n19\n17\n15\n13\n11\n9\n7\n5\n8\n6\n4\n"
+      }
+    },
+    {
+      "scan": 1306,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1306",
+      "region": "Figure 43, top right label above the vertex",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "A second label, 16, is printed above the vertex immediately to the right of 12 and is missing from the Markdown label list, which jumps from 13 to 15.",
+      "anchor": {
+        "start": 526,
+        "expected": "12 10",
+        "before": "nt to the main vessel. The\n\n",
+        "after": "\n21\n19\n17\n15\n13\n11\n9\n7\n5\n8\n6"
+      },
+      "reading": "16"
+    },
+    {
+      "scan": 1308,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1308",
+      "region": "whole plate / figure description",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The head figure visibly carries printed numerals (e.g. 1, 7, 8, 13, 14, 16 on face and scalp, 20 at the neck) and the abdominal figure has numeral leaders, so 'unlettered' is inaccurate; the forearm and aortic arch figures do show no numerals.",
+      "anchor": {
+        "start": 20,
+        "expected": "full-page plate of five unlettered anatomical engravings",
+        "before": "ARTERIES.\n\n[Figure: ",
+        "after": " showing arteries — a forear"
+      }
+    },
+    {
+      "scan": 1314,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1314",
+      "region": "Figure 47, numeral labels along left and right margins below caption item 18 (right margin '27' and bottom '30'; left margin lower numerals)",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The Figure 47 legend ends at “18, internal circumflex.” Scan 1315 resumes body prose (“into the pelvic cavity”), not a legend. Higher numbers including 19–25, 27 and 30 are drawing callouts within this figure, not a new subject. The description’s upper limit of 31 is uncertain; no further caption text to supply.",
+      "anchor": {
+        "start": 2348,
+        "expected": "[Figure: engraving of the dissected pelvis and thigh showing the arteries, with numbered labels 1 to 31 along both sides.]",
+        "before": "; 18, internal circumflex.\n\n",
+        "after": "\n"
+      }
+    },
+    {
+      "scan": 1314,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1314",
+      "region": "Figure 47, small margin numerals (upper left ~2–18, upper right 2–18, left 21–22, right 28–29)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The small margin numerals beside the engraving are tiny and blurred in the scan; only a few ('19', '20', '21', '22', '23', '24', '25', '27', '30') can be read with confidence, the upper ones (2–18) not at all, so numeral-to-caption correspondence for items 1–18 cannot be verified visually. Preserve the caption as printed; no change made.",
+      "anchor": {
+        "start": 2322,
+        "expected": "18, internal circumflex.",
+        "before": "uscles; 17, profunda major; ",
+        "after": "\n\n[Figure: engraving of the "
+      }
+    },
+    {
+      "scan": 1320,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1320",
+      "region": "Figure 52 caption, first line, after 'show their interior;' before ', 1, superior vena cava'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "In the caption first line, immediately after 'show their interior;' the print shows a dagger/obelus (†), matching the later '+, +' marks in the caption (where the engraving shows a small cross in the auriculo-ventricular groove); it is a single vertical glyph with a crossbar, not a stacked fraction. The '½' reading is not supported; the reference mark is a dagger used as a figure label.",
+      "anchor": {
+        "start": 519,
+        "expected": "show their interior; [?½?], 1, superior vena cava",
+        "before": "ior walls removed, so as to ",
+        "after": "; 2, inferior vena cava; 2′,"
+      },
+      "reading": "show their interior; †, 1, superior vena cava"
+    },
+    {
+      "scan": 1321,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1321",
+      "region": "Fig. 53, small letters at upper edge of the valve pockets (left and right pockets)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Fig. 53 shows three pocket-like valve folds with tiny letter marks at their upper edges (near the left and right pockets and center); at scan resolution the glyphs are only a few pixels and cannot be read as definite letters, so no exact reading can be supplied. The bracketed figure description mentions no letter labels; printed words 'FIGURE 53.—Semilunar valves.' are transcribed. Missing: the small engraved reference letters on the figure, which need a higher-resolution copy to recover.",
+      "anchor": {
+        "start": 2636,
+        "expected": "[Figure: engraving of the semilunar valves laid open",
+        "before": "GURE 53.—Semilunar valves.\n\n",
+        "after": ", showing three pocket-like "
+      }
+    },
+    {
+      "scan": 1323,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1323",
+      "region": "body line 4, 'about [fraction] of an inch in diameter'",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The fraction is set as a tiny stacked fraction in line 4 ('about [fraction] of an inch'); the numerator appears as a short single stroke, but the digits are too small and blurred at this resolution to read reliably. The placeholder's uncertainty is justified; however, the surrounding '?...?' should not be read as a confident 1/3200 — digits remain unrecoverable.",
+      "anchor": {
+        "start": 205,
+        "expected": "about [?1/3200?] of an inch in diameter",
+        "before": " flattened, biconcave disks ",
+        "after": ". The white, which exist in "
+      }
+    },
+    {
+      "scan": 1323,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1323",
+      "region": "Fig. 54, label above upper-left cluster",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The numeral above the upper-left cluster is a tiny blurred glyph; it could be '1' or part of a composite label, and the lower glyph(s) beside it are not resolvable. The transcription's '1' is not visually verifiable as a confident reading; mark as uncertain.",
+      "anchor": {
+        "start": 857,
+        "expected": "1\n\n(1)",
+        "before": "GURE 54.—Blood corpuscles.\n\n",
+        "after": "\n\n[Figure: red blood corpusc"
+      }
+    },
+    {
+      "scan": 1323,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1323",
+      "region": "Fig. 54, upper-right roll label",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "At upper right a stack of rounded, shaded cells resembles a roll; there is no legible printed word beside the drawing. Do not supply a name for it.",
+      "anchor": {
+        "start": 860,
+        "expected": "(1)",
+        "before": "E 54.—Blood corpuscles.\n\n1\n\n",
+        "after": "\n\n[Figure: red blood corpusc"
+      }
+    },
+    {
+      "scan": 1327,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1327",
+      "region": "Figure 58, left edge of the circle cluster, below e",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "A small printed label is visible at the lower-left of the circle cluster directly below the e label and beside the tubular membrane edge; it reads h in italics, matching the Markdown label list.",
+      "anchor": {
+        "start": 2391,
+        "expected": "Labels: *g′* B *e* *h*",
+        "before": "g*, *g′*, varicose fibres.\n\n",
+        "after": " *i* *f* *k* *l* *g* *a* A *"
+      }
+    },
+    {
+      "scan": 1327,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1327",
+      "region": "Figure 58, right of the bent fibre below k",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "A short italic stroke-like label is visible immediately right of the bent fibre marked k, at its lower-right; it reads i, consistent with the Markdown label list.",
+      "anchor": {
+        "start": 2410,
+        "expected": "*h* *i* *f*",
+        "before": "fibres.\n\nLabels: *g′* B *e* ",
+        "after": " *k* *l* *g* *a* A *d* *c* *"
+      }
+    },
+    {
+      "scan": 1327,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1327",
+      "region": "Figure 58, at the lower wavy fibre (g)",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "No distinct l can be resolved next to the lower wavy fibre. Leave the letter list uncertain.",
+      "anchor": {
+        "start": 2422,
+        "expected": "*k* *l* *g*",
+        "before": "els: *g′* B *e* *h* *i* *f* ",
+        "after": " *a* A *d* *c* *b* *c* *d*\n\n"
+      }
+    },
+    {
+      "scan": 1340,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1340",
+      "region": "below caption 'FIGURE 70.—The Stomach.' (right column, mid-page)",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "No numeral key is printed under the caption; the area below 'FIGURE 70.—The Stomach.' is blank. The engraving itself carries small italic letter labels (e.g. a, b, c, d, e, f, g, i) with no key on this page, and no numbered parts, so the numeral line and the 'numbered parts' description are both inaccurate.",
+      "anchor": {
+        "start": 1974,
+        "expected": "1 2 3 4 3 5 6 7 7 8",
+        "before": "e\n\nFIGURE 70.—The Stomach.\n\n",
+        "after": "\n\n[Figure: engraving of the "
+      }
+    },
+    {
+      "scan": 1341,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1341",
+      "region": "Figure 72 caption, line 6, item 36",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Caption line 6 clearly prints '36, 38, ileum;' with plain numerals; no brackets or query marks appear in the print, and 38 is legible.",
+      "anchor": {
+        "start": 822,
+        "expected": "36, [?38?], ileum",
+        "before": "opening of pancreatic duct; ",
+        "after": "; 37, v. conniventes; 39, il"
+      },
+      "reading": "36, 38, ileum"
+    },
+    {
+      "scan": 1351,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1351",
+      "region": "Fig. 3, T bandage at top right",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Fig. 3 in the scan carries no printed letters; the A/C/B lines belong to Fig. 2 and precede the Fig. 3 heading in the Markdown. The Fig. 3 description correctly notes two rolled ends on the horizontal band and one at the foot of the vertical strip, with no letter labels claimed.",
+      "anchor": {
+        "start": 358,
+        "expected": "FIGURE 3—The T bandage.",
+        "before": "rip and its end lettered.]\n\n",
+        "after": "\n[Figure: a T-shaped bandage"
+      }
+    },
+    {
+      "scan": 1351,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1351",
+      "region": "Fig. 2, roller bandage at left",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Fig. 2 prints A on the roll, C on the free strip, B at the strip's end; the bare A/C/B lines between the Fig. 2 heading and its description lack that assignment.",
+      "anchor": {
+        "start": 261,
+        "expected": "[Figure: a partly unrolled roller bandage, with the roll, the free strip and its end lettered.]",
+        "before": ".—The roller bandage.\nA\nC\nB\n",
+        "after": "\n\nFIGURE 3—The T bandage.\n[F"
+      }
+    },
+    {
+      "scan": 1353,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1353",
+      "region": "Fig. 6, left of body text, numbers on the drawn leg",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The drawn leg in Fig. 6 is printed with the numerals 9 9 on the top turn, then 8 8, then a single 7, 6, 5 and 4 on successive turns (each beside a short dash mark indicating the reverse) and a single 1 on the lowest turn; no 3 or 2 is printed anywhere on the figure, and 7, 6, 5 are not doubled.",
+      "anchor": {
+        "start": 427,
+        "expected": "9 9 8 8 7 7 6 6 5 5 4 3 2 1",
+        "before": "ch as is shown in the cut.\n\n",
+        "after": "\n\nFIGURE 6.—Roller bandage, "
+      },
+      "reading": "9 9 8 8 7 6 5 4 1"
+    },
+    {
+      "scan": 1353,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1353",
+      "region": "Fig. 7 caption, left margin below the bandage-end drawing",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The caption 'FIGURE 7.—Method of fastening the end of the bandage.' is indeed set in the left margin beside the bandage-end drawing, and the first words of the following paragraph, 'To confine the bandage the', are printed at the same height to its right, continuing below the caption. The transcription reproduces the caption word-for-word and places it immediately before that paragraph, so the reading order and every printed word are faithful; only the wrap-around layout is flattened, which is normal for linear text and loses no content.",
+      "anchor": {
+        "start": 1803,
+        "expected": "FIGURE 7.—Method of fastening the end of the bandage.",
+        "before": "nd requires less material.\n\n",
+        "after": "\n\n[Figure: the end of a band"
+      }
+    },
+    {
+      "scan": 1357,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1357",
+      "region": "Figure 8, right side of page between the two paragraphs of 'The Skull-cap'",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Figure 8 engraving shows a head with circular bandage turns and small arrows marking direction; no printed numerals appear on the turns (only the caption 'FIGURE 8.—The skull-cap.' and the printed text above), so 'numbered turns' overstates the visible print; arrows alone are supported.",
+      "anchor": {
+        "start": 1333,
+        "expected": "with numbered turns and arrows showing the direction of the bandage.",
+        "before": "ped in a skull-cap bandage, ",
+        "after": "]\n\n## SIMPLE CIRCULAR BANDAG"
+      }
+    },
+    {
+      "scan": 1358,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1358",
+      "region": "Figure 11 image description (lower left, below 'The Fillet or Head-band' paragraph)",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The Figure 11 woodcut shows the band tied around the head at the forehead, covering from the eyebrows down across the eyes and cheeks to just below the nose, with a triangular opening for the nose tip; mouth and chin are exposed. The bracketed description 'covering the upper face' is imprecise; no historical print is affected (caption 'FIGURE 11.—The fillet or head-band.' is correctly transcribed).",
+      "anchor": {
+        "start": 1063,
+        "expected": "[Figure: front view of a head with a band covering the upper face, the nose projecting through a hole.]",
+        "before": ".—The fillet or head-band.\n\n",
+        "after": "\n\n## BANDAGE FOR THE EYES (S"
+      }
+    },
+    {
+      "scan": 1359,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1359",
+      "region": "Figure 12, left head, left pin/end of bandage",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "8 is already listed. Enlargement shows a 3 on the lowest turn below 5; not in the Figure 12 list.",
+      "anchor": {
+        "start": 209,
+        "expected": "Labels (Figure 12): 8, 6, 4, 2, 7, 5",
+        "before": "le and double eye-bandage.\n\n",
+        "after": "\n\nLabels (Figure 13): 6, 5, "
+      },
+      "reading": "3"
+    },
+    {
+      "scan": 1359,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1359",
+      "region": "Figure 12, lower diagonal turns below '7' and '5'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Enlargement resolves the same lower mark as 3. Supplied once, under finding 1.",
+      "anchor": {
+        "start": 209,
+        "expected": "Labels (Figure 12): 8, 6, 4, 2, 7, 5",
+        "before": "le and double eye-bandage.\n\n",
+        "after": "\n\nLabels (Figure 13): 6, 5, "
+      }
+    },
+    {
+      "scan": 1359,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1359",
+      "region": "Figure 14, upper right and left pin",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Figure 14: numeral at upper right of the pin reads '13' (listed). The faint numeral beside it on the right side of the head reads '7', consistent with the duplicate 7 in the list. No legible numeral is printed beside the upper-left pin end; the remaining visible numerals (7, 9, 12, 11) are all listed.",
+      "anchor": {
+        "start": 1467,
+        "expected": "Labels: 13, 7, 7, 11, 9, 12",
+        "before": "GURE 14.—Bandage for chin.\n\n",
+        "after": "\n\n[Figure: head in profile w"
+      }
+    },
+    {
+      "scan": 1360,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1360",
+      "region": "Figure 15 woodcut, forehead band, left of centre",
+      "layer": "supplemental-print",
+      "action": "supplement",
+      "reason": "On the forehead band of the Figure 15 woodcut, left of centre, small printed numerals '1 2' are visible (the '2' clear, the '1' fainter but discernible). They are printed marks, not described in the bracketed figure description; added as a supplement to the description.",
+      "anchor": {
+        "start": 903,
+        "expected": "with tails fastened around the forehead and over the top of the head.]",
+        "before": "andage supporting the chin, ",
+        "after": "\n\n## SLING FOR THE CHIN.\n\nTa"
+      },
+      "reading": "1 2"
+    },
+    {
+      "scan": 1360,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1360",
+      "region": "Figure 15 woodcut vs body text 'carry them to the top of the head, where they meet and are fastened'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Body text reads exactly as transcribed: 'carry them to the top of the head, where they meet and are fastened.' The woodcut shows two strips converging over the crown from in front of the ears and a separate band across the forehead where the upper ends are fastened, consistent with the text. No discrepancy; transcription stands.",
+      "anchor": {
+        "start": 1575,
+        "expected": "carry them to the top of the head, where they meet and are fastened.",
+        "before": " just in front of the ears; ",
+        "after": "\n\nThis bandage is much simpl"
+      }
+    },
+    {
+      "scan": 1361,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1361",
+      "region": "Fig. 17, lettering on the bandage (left ear, right ear, nose-bridge crossing)",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "In Fig. 17 the engraved labels are A at the left ear, A' at the right ear, and two C marks on the nose-bridge strips near the eyes; no B appears in the figure. The transcription's stand-alone 'A / A' / B / B' lines are not printed text; the labels exist only inside the engraving.",
+      "anchor": {
+        "start": 1466,
+        "expected": "A\n\nA'\n\nB\n\nB\n\n[Figure: front view",
+        "before": " 17.—Bandage for the nose.\n\n",
+        "after": " of a man's face with a doub"
+      }
+    },
+    {
+      "scan": 1363,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1363",
+      "region": "Figure 21 caption, lower right below hand drawing",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Printed caption under the right-hand drawing reads 'FIGURE 21.—Bandage for the hand and wrist.' with a period and no trailing numeral; the '1.' is not in print (the figure's numerals 10, 6, 2, 8 are inside the drawing only).",
+      "anchor": {
+        "start": 1071,
+        "expected": "FIGURE 21.—Bandage for the hand and wrist 1.",
+        "before": "rchief tied at the wrist.]\n\n",
+        "after": "\n\nis confined as usual It is"
+      },
+      "reading": "FIGURE 21.—Bandage for the hand and wrist."
+    },
+    {
+      "scan": 1364,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1364",
+      "region": "Fig. 24, numerals along bandage turns",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Fig. 24 numerals are printed on the bandage turns ascending from the fingers toward the wrist: 1, 2, 2, a small unclear numeral, then 10, 9, 8, 7, 6, 5, 4 at the top turns near the thumb. No duplicated 9–12 and no 11 or 12 appear in print; the transcription's descending sequence is not supported. The unclear fourth numeral is preserved as [unclear].",
+      "anchor": {
+        "start": 1532,
+        "expected": "1 2 3 4 5 6 7 8 9 9 10 10 11 11 12 12",
+        "before": "e of application.\n\nFIG.—24\n\n",
+        "after": "\n\n[Figure: hand and wrist wr"
+      }
+    },
+    {
+      "scan": 1364,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1364",
+      "region": "Fig. 24, numeral between the second 2 and the 10",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The single small numeral printed between the second '2' and the '10' on the bandage turns is too small and blurred to read with confidence; it is left as [unclear] rather than guessed (a '3' is plausible by sequence but not visually verifiable).",
+      "anchor": {
+        "start": 1532,
+        "expected": "1 2 3 4 5 6 7 8 9 9 10 10 11 11 12 12",
+        "before": "e of application.\n\nFIG.—24\n\n",
+        "after": "\n\n[Figure: hand and wrist wr"
+      }
+    },
+    {
+      "scan": 1371,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1371",
+      "region": "Fig. 37, numerals beside the figure (upper right)",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Fig. 37 shows the printed labels 2, 8, 6 and 4 only (with arrows); no 7 is printed. The caption beneath the figure reads 'Fig. 37.' with nothing following it, so the stray '1' is not in the print.",
+      "anchor": {
+        "start": 1035,
+        "expected": "FIG. 37 1.",
+        "before": "dage appears when applied.\n\n",
+        "after": "\n\n2 4 6 7 8\n\n[Figure: a foot"
+      },
+      "reading": "FIG. 37."
+    },
+    {
+      "scan": 1371,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1371",
+      "region": "Fig. 38 numerals (lower left figure)",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "In Fig. 38 the legible printed numerals are 12 (top, on the first turn at the ankle), 10, 9, 3 and 2; no consecutive sequence 1–12 is printed. The remaining marks between them are tiny and overprinted by bandage lines.",
+      "anchor": {
+        "start": 1598,
+        "expected": "[?1?] 2 3 4 5 6 7 8 9 10 11 12",
+        "before": " is apt to slip.\n\nFIG. 38.\n\n",
+        "after": "\n\n[Figure: a foot wrapped fr"
+      }
+    },
+    {
+      "scan": 1371,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1371",
+      "region": "Fig. 38, small marks on middle bandage turns",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "Between the legible 9 and 3 on the mid-foot turns of Fig. 38 there are a few tiny marks partly hidden under the bandage lines; they appear to be numerals, but their values cannot be made out. The consecutive 4–8 and 11 supplied in the transcription are not visible; the uncertainty must be kept rather than filled in.",
+      "anchor": {
+        "start": 1630,
+        "expected": "[Figure: a foot wrapped from toes to ankle in a spiral bandage with reverses, the turns numbered and marked with arrows.]",
+        "before": "] 2 3 4 5 6 7 8 9 10 11 12\n\n",
+        "after": "\n\n## BANDAGES FOR THE THIGH."
+      }
+    },
+    {
+      "scan": 1372,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1372",
+      "region": "lower right, woodcut above 'FIGURE 40' caption",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "The woodcut above FIGURE 40 shows a lower leg and foot with a bandage crossing over the heel/ankle in a figure-of-eight; a square toe of the foot is visible at the base. It is not a knee. The caption text itself is transcribed faithfully.",
+      "anchor": {
+        "start": 1530,
+        "expected": "[Figure: a knee wrapped in a figure-of-eight bandage, with numbered turns and arrows showing their direction.]",
+        "before": "nd direction of each turn.\n\n",
+        "after": "\n\n## FIGURE OF EIGHT FOR THE"
+      }
+    },
+    {
+      "scan": 1372,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1372",
+      "region": "lower right woodcut, numeral labels",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Numerals printed on the woodcut are 2 (upper band), 6 (left of crossing), and 4 (lower band, beside an arrow). No 1 or 7 is visible; the marks between 6 and 4 are bandage edges of the crossing, not numerals.",
+      "anchor": {
+        "start": 1436,
+        "expected": "1 2 6 7 4",
+        "before": "so be applied to the heel.\n\n",
+        "after": "\n\nFIGURE 40.—The figures and"
+      },
+      "reading": "2 6 4"
+    },
+    {
+      "scan": 1374,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1374",
+      "region": "top right of header line",
+      "layer": "edited-markdown",
+      "action": "illegible",
+      "reason": "The page number at top right of the header is printed but smudged and broken; only '121' is plausibly readable and the final digit(s) are not distinct, so '1219' cannot be asserted. Bracketed uncertainty marking is justified and retained.",
+      "anchor": {
+        "start": 0,
+        "expected": "BANDAGING. [?1219?]",
+        "before": "",
+        "after": "\n\n## SPIRAL OF THE LEG.\n\nThi"
+      }
+    },
+    {
+      "scan": 1418,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1418",
+      "region": "Second paragraph, line 8 end ('will ___ no effect;') and line 9 ('and a ___ follows'), right column of text",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "On the printed page, line 8 of the second paragraph ends 'will produce no effect;' and the next line reads 'if we make an injection and a reaction follows we know'; both words are faintly smudged but the letterforms are readable (pro-duce with clear p, r, d, c; re-action with clear r, a, ct, on) and match the identical words printed earlier in the same sentence ('will produce a reaction'), so the doubt markers are unwarranted.",
+      "anchor": {
+        "start": 550,
+        "expected": "will [?produce?] no effect; hence, in doubtful cases, if we make an injection and a [?reaction?] follows",
+        "before": "one with any other disease, ",
+        "after": " we know that the patient mu"
+      },
+      "reading": "will produce no effect; hence, in doubtful cases, if we make an injection and a reaction follows"
+    },
+    {
+      "scan": 1437,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1437",
+      "region": "third row, left form, 'Druggist. No.' line",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Faint handwritten-looking mark by the third-row left form, distinct from the typeset rules. Not a printed entry or a certain digit.",
+      "anchor": {
+        "start": 591,
+        "expected": "__________Druggist. No.",
+        "before": "ow often Remarks__________\n\n",
+        "after": "____\n\n__________18\n\nDoctor__"
+      }
+    },
+    {
+      "scan": 1442,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1442",
+      "region": "top table, final row (first form pair, below Remarks in both columns)",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The finding does not match the supplied Markdown: the first table ends at the Remarks row and has no 'Druggist. No.' row, exactly as the scan's top form pair, where below Remarks there is only a blank space before the next 18__ line. 'Druggist. No.' appears only in the second and third tables, matching the scan. Transcription is faithful as written.",
+      "anchor": {
+        "start": 376,
+        "expected": "| Remarks\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_ | Remarks\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_ |\n\n| | |",
+        "before": "often\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_ |\n",
+        "after": "\n|---|---|\n| \\_\\_\\_\\_\\_\\_\\_\\"
+      }
+    },
+    {
+      "scan": 1446,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1446",
+      "region": "Left column, last line under 'Skin, blueness of'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The '176' at the end of the 'Skin, blueness of' page list is light but clearly legible in the scan as printed digits, so the uncertainty markers are unwarranted.",
+      "anchor": {
+        "start": 1407,
+        "expected": "128, 137, 138, 162, [?176?]",
+        "before": "n, blueness of.............\n",
+        "after": "\n\nPage.\nSkin, bronze........"
+      },
+      "reading": "128, 137, 138, 162, 176"
+    },
+    {
+      "scan": 1446,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1446",
+      "region": "Left column, 'Sexual desire, loss of' ditto line",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Under 'Sexual desire, loss of', the ditto line reads 'irritation' followed by the page number '232', both clearly legible; the uncertainty markers are unwarranted.",
+      "anchor": {
+        "start": 1108,
+        "expected": "\" irritation ............ [?232?]",
+        "before": "esire, loss of......... 532\n",
+        "after": "\nShingles..................."
+      },
+      "reading": "\" irritation ............ 232"
+    },
+    {
+      "scan": 1447,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1447",
+      "region": "right column, last entry, page-number column",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "Right column last entry 'Wry neck' page number is printed clearly as '195' (bold, matching other page numerals); the transcription's '[?105?]' misreads the 9 as 0.",
+      "anchor": {
+        "start": 1243,
+        "expected": "Wry neck, [?105?]",
+        "before": "r foot, 688\nWrist drop, 225\n",
+        "after": "\n"
+      },
+      "reading": "Wry neck, 195"
+    },
+    {
+      "scan": 1449,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1449",
+      "region": "Right column, lower middle, line 'Bromide of Ammonium' (between 'Broken Bones, Setting of 719' and 'Bromide of Iron 1091')",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Scan's right column line reads 'Bromide of Ammonium ........ 1089', identical to 'Carbonate of Ammonia 1089' further down; the finding's claimed 1090 is not printed.",
+      "anchor": {
+        "start": 1581,
+        "expected": "Bromide of Ammonium 1089",
+        "before": "roken Bones, Setting of 719\n",
+        "after": "\nBromide of Iron 1091\nBronch"
+      }
+    },
+    {
+      "scan": 1450,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1450",
+      "region": "Left column, line 'Cerebro Spinal Meningitis', page-number column",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The page number after 'Cerebro Spinal Meningitis' is covered by a dark blot at the right end of the leader dots; only fragments resembling '29' are discernible, and the full number cannot be read. The bracketed-question-mark uncertainty is preserved; the final digit(s) are lost.",
+      "anchor": {
+        "start": 332,
+        "expected": "Cerebro Spinal Meningitis, [?294?]",
+        "before": "091\nCatnip, Decoction, 1091\n",
+        "after": "\nCessation of Menstruation, "
+      }
+    },
+    {
+      "scan": 1450,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1450",
+      "region": "Left column, line 'Catechu, Tincture', page-number column",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The page number for 'Catechu, Tincture' is faint and partially broken in print but the digits read as 1091, matching the surrounding formulary entries (1085, 1091) and the facing column's 1091 pattern; the transcription is faithful.",
+      "anchor": {
+        "start": 284,
+        "expected": "Catechu, Tincture, 1091",
+        "before": "085\nCatechu, Powdered, 1091\n",
+        "after": "\nCatnip, Decoction, 1091\nCer"
+      }
+    },
+    {
+      "scan": 1450,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1450",
+      "region": "Left column, line 'Catnip, Decoction', page-number column",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The page number for 'Catnip, Decoction' is faint, but the leading '10' is clear and the remaining digits, though light, are shaped as '91', reading 1091 consistent with the adjacent formulary entries on the same page; no differing digits are visible.",
+      "anchor": {
+        "start": 308,
+        "expected": "Catnip, Decoction, 1091",
+        "before": "091\nCatechu, Tincture, 1091\n",
+        "after": "\nCerebro Spinal Meningitis, "
+      }
+    },
+    {
+      "scan": 1454,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1454",
+      "region": "Left column, rows between 'Diseases of the Ear 626' and 'Disease, Fish-skin 429'",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The finding claims the scan prints 'Diseases of the Eye 543' before 'Diseases of the Eye and Ear 543', but the left column shows the reverse: 'Diseases of the Eye and Ear .... 543' directly above 'Diseases of the Eye .... 543', then 'Disease, Fish-skin 429'. The Markdown order matches the print; the finding is not supported.",
+      "anchor": {
+        "start": 648,
+        "expected": "Diseases of the Eye and Ear 543",
+        "before": "626\nDiseases of the Eye 543\n",
+        "after": "\nDisease, Fish-skin 429\nDise"
+      }
+    },
+    {
+      "scan": 1455,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1455",
+      "region": "Left column, first entry 'Ear, Wax in'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The page number at the end of the first entry reads 626, with a clear final 6; the Markdown's 628 is wrong.",
+      "anchor": {
+        "start": 13,
+        "expected": "Ear, Wax in 628",
+        "before": "INDEX. 1297\n\n",
+        "after": "\nEarache 641\nEating too fast"
+      },
+      "reading": "Ear, Wax in 626"
+    },
+    {
+      "scan": 1455,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1455",
+      "region": "Right column, first entry 'Ergot of Rye'",
+      "layer": "edited-markdown",
+      "action": "correct",
+      "reason": "The page number for Ergot of Rye prints as 1086, matching Elaterium above; the bracketed uncertainty marks are not needed.",
+      "anchor": {
+        "start": 622,
+        "expected": "Ergot of Rye [?1086?]",
+        "before": "2\nErgot, Fluid Extract 1092\n",
+        "after": "\nEruptive Fevers 23\nErysipel"
+      },
+      "reading": "Ergot of Rye 1086"
+    },
+    {
+      "scan": 1455,
+      "finding": 3,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1455",
+      "region": "Left column, 'Eye, Injuries of' region / right column",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "The right column prints 'Eye, Scum on (Pterygium) 603' directly above 'Eye and Ear, Diseases of 543', the same order as the Markdown.",
+      "anchor": {
+        "start": 935,
+        "expected": "Eye, Scum on (Pterygium) 603",
+        "before": "is 589\nEye, Injuries of 614\n",
+        "after": "\nEye and Ear, Diseases of 54"
+      }
+    },
+    {
+      "scan": 1458,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1458",
+      "region": "left column, 8th entry (Iodide)",
+      "layer": "edited-markdown",
+      "action": "confirm",
+      "reason": "Scan prints both entries consecutively in the left column: 'Iodide Mercury 1091' and 'Iodide of Iron 1091'; the transcription matches the print exactly, so nothing was dropped or substituted.",
+      "anchor": {
+        "start": 194,
+        "expected": "Iodide Mercury 1091",
+        "before": "nversion of the Eyelids 602\n",
+        "after": "\nIodide of Iron 1091\nIpecac,"
+      }
+    },
+    {
+      "scan": 1458,
+      "finding": 2,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1458",
+      "region": "Markdown header line and entry 'Iris, Inflammation of (Iritis) 609'",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Scan prints 'INDEX.' in the page header with no 'Page' token; 'Page' appears only as the column heading above the left and right columns, not after the Iris entry's '609'. Both stray tokens should be removed.",
+      "anchor": {
+        "start": 0,
+        "expected": "1300 INDEX Page.",
+        "before": "",
+        "after": "\n\nIntercostal Neuralgia 337\n"
+      }
+    },
+    {
+      "scan": 1459,
+      "finding": 1,
+      "visual_anchor": "sha256:b2209a07331a668d00c90444854a92fe3407bf948d76039cbd0c62b58602b709#page=1459",
+      "region": "header line of the page, 'INDEX. 1301 Page'",
+      "layer": "edited-markdown",
+      "action": "description",
+      "reason": "Both Page tokens are column headings, not part of the running head or of Lower Jaw, Dislocation of 805.",
+      "anchor": {
+        "start": 0,
+        "expected": "INDEX. 1301 Page\n\nLock-Jaw—(Tetanus) 315\nLocomotor Ataxia 342\nLower Extremities 1050\nLower Jaw, Dislocation of 805 Page",
+        "before": "",
+        "after": "\nLower Jaw, Fractures of 745"
+      }
+    }
+  ]
+}
