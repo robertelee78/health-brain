@@ -55,6 +55,20 @@ retain their original structure. `passages` maps original IDs to ordered unit
 IDs; `successors` records replaced unit IDs for splits and merges. Never use
 a unit with unresolved interpretations as evidence for a scoped claim.
 
+## Check the visual review
+
+```sh
+health-brain review --root /path/to/bundle --manifest editions/1892/manifest.json \
+  --ledger editions/1892/review.json
+```
+
+The ledger records a model-assisted visual comparison of every scan with
+the supplied transcription, not a guarantee of word-perfect transcription.
+Each entry cites a one-based PDF position and the matching Markdown digest
+when present. `evidence` is the reviewer's observation, not a quotation.
+A successful join proves ledger coverage, **not** that the findings are
+resolved. Read `flagged_scans` before using the edition.
+
 ## Isolated installer proof
 
 There is no public installer or book pack yet. On macOS arm64 or Linux

@@ -2,6 +2,7 @@ mod anchors;
 mod install;
 mod inventory;
 mod overlay;
+mod review;
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
@@ -47,6 +48,13 @@ enum Command {
     },
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
+    /// Check the visual review ledger and list scans with open findings
+    Review {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        ledger: PathBuf,
+    },
     /// Apply reviewed subject boundaries without modifying the transcription
     Structure {
         #[command(flatten)]
@@ -79,6 +87,10 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Review { source, ledger } => {
+            let book = inventory::import(&source.root, &source.manifest)?;
+            emit(&review::Review::read(&ledger, &book)?.summary())
+        }
         Command::Structure { source, overlay } => {
             let book = inventory::import(&source.root, &source.manifest)?;
             let index = anchors::build(&source.root, &book)?;
