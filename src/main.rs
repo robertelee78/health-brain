@@ -1,5 +1,6 @@
 mod anchors;
 mod export;
+mod graph;
 mod install;
 mod inventory;
 mod navigation;
@@ -68,6 +69,15 @@ enum Command {
         overlay: PathBuf,
         #[arg(long)]
         output: PathBuf,
+    },
+    /// Inspect or verify ordered source evidence in a reviewed edition
+    Evidence {
+        file: PathBuf,
+        #[arg(long, required_unless_present = "verify", conflicts_with = "verify")]
+        unit: Option<String>,
+        /// JSON evidence array previously returned by this command
+        #[arg(long)]
+        verify: Option<PathBuf>,
     },
     /// Open a section, original passage, unit or cited page
     Browse(navigation::Browse),

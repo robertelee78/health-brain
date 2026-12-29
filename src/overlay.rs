@@ -53,7 +53,7 @@ pub struct Structure {
     pub overlay: Overlay,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Unit {
     pub id: String,
     pub path: Vec<String>,
@@ -63,7 +63,7 @@ pub struct Unit {
     pub pieces: Vec<Piece>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Piece {
     pub passage: String,
     pub segment: usize,

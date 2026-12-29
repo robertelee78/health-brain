@@ -7,7 +7,8 @@ use unicode_casefold::UnicodeCaseFold;
 use crate::inventory::{Inventory, PassageRow, json_lines};
 
 /// One-based PDF scan; zero-based, half-open Unicode scalar offsets in its Markdown.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Slice {
     pub scan: usize,
     pub start: usize,

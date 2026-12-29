@@ -129,6 +129,21 @@ or word; `segment`, `residual` and `decision` use one-based sequence keys
 (order by `CAST(key AS INTEGER)`). `exceptions` lists illegible readings
 and unclassified residuals. `history` preserves the correction log verbatim.
 
+## Check a source citation
+
+Use a unit ID from `browse` with the released 1892 book:
+
+```sh
+health-brain evidence @book --unit home-physician:1892:u:a2e69345ac2d47b8ac33810aab69055209c04c2fe9758a0ec2f8c44106af7a10 > spans.json
+health-brain evidence @book --verify spans.json
+```
+
+Each record binds a quote to the source revision, unit and PDF scan.
+Offsets count Unicode scalars from zero, excluding `end`. For a shorter
+quote, narrow the range and text together within one piece. Verification
+checks every quote in the supplied order, not the truth of a claim.
+Use the released `1892-book.sqlite` in place of `@book` for offline use.
+
 ## Browse without loading the book into a prompt
 
 ```sh
