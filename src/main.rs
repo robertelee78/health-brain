@@ -178,6 +178,24 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Evidence {
+            mut file,
+            unit,
+            verify,
+        } => {
+            if file == std::path::Path::new("@book") {
+                file = install::installed_pack()?.0;
+            }
+            let source = graph::Source::open(&file)?;
+            if let Some(input) = verify {
+                let evidence: Vec<graph::Evidence> =
+                    serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(input)?))?;
+                source.verify(&evidence)?;
+                emit(&evidence)
+            } else {
+                emit(&source.evidence(&unit.expect("clap requires a unit"))?)
+            }
+        }
         Command::Browse(mut query) => {
             if query.file == std::path::Path::new("@book") {
                 query.file = install::installed_pack()?.0;
