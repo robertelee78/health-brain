@@ -31,10 +31,10 @@ vocabulary!(PatternKind: Combination, Sequence);
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Bound {
-    number: u32,
-    unit: AgeUnit,
-    inclusive: bool,
+pub(super) struct Bound {
+    pub(super) number: u32,
+    pub(super) unit: AgeUnit,
+    pub(super) inclusive: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ struct Bound {
     content = "value",
     deny_unknown_fields
 )]
-enum Detail {
+pub(super) enum Detail {
     Polarity(Polarity),
     Frequency(Frequency),
     Degree(Degree),
@@ -71,25 +71,25 @@ enum Detail {
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Qualifier {
-    target: Target,
-    detail: Detail,
-    evidence: Vec<Evidence>,
+pub(super) struct Qualifier {
+    pub(super) target: Target,
+    pub(super) detail: Detail,
+    pub(super) evidence: Vec<Evidence>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Claim {
-    subject: Vec<Evidence>,
-    relation: Relation,
-    predicate: Vec<Evidence>,
-    object: Vec<Evidence>,
-    qualifiers: Vec<Qualifier>,
+    pub(super) subject: Vec<Evidence>,
+    pub(super) relation: Relation,
+    pub(super) predicate: Vec<Evidence>,
+    pub(super) object: Vec<Evidence>,
+    pub(super) qualifiers: Vec<Qualifier>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Pattern {
+pub(super) struct Pattern {
     kind: PatternKind,
     members: Vec<String>,
     membership: Vec<Evidence>,
@@ -198,7 +198,7 @@ impl Bound {
 
 impl Claim {
     // A typed link to a particular assertion, not to every use of a shared ingredient.
-    fn check_targets(&self, claims: &BTreeMap<String, Claim>) -> Result<()> {
+    pub(super) fn check_targets(&self, claims: &BTreeMap<String, Claim>) -> Result<()> {
         for q in &self.qualifiers {
             if let Detail::AppliesTo(key) = &q.detail {
                 let Some(parent) = claims.get(key) else {
@@ -277,7 +277,11 @@ impl Claim {
 }
 
 impl Pattern {
-    fn validate(&self, source: &Source, claims: &BTreeMap<String, Claim>) -> Result<String> {
+    pub(super) fn validate(
+        &self,
+        source: &Source,
+        claims: &BTreeMap<String, Claim>,
+    ) -> Result<String> {
         ensure!(self.members.len() >= 2, "pattern needs multiple claims");
         for (i, key) in self.members.iter().enumerate() {
             ensure!(

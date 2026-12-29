@@ -176,6 +176,31 @@ ingredient alone is not a scope target.
 Use `expected_benefit` for predictions and `reported_result` with cited
 attribution for observations. These are historical assertions, not instructions.
 
+## Compare reviewed mentions
+
+`health-brain identity links.json` takes a schema-1 document with `editions`,
+`snapshot` and `links`. Each edition supplies a `database` path, independently
+pinned `sha256`, and `reviews` containing a `claim`, `reviewer` and `rationale`.
+Start with empty snapshot and link arrays to obtain evidence revisions and
+claim IDs. Put the exact mounted revisions in `snapshot`. Link endpoints
+name an `evidence_revision` and `claim` ID. Retain the original editions
+when changing snapshots: traversal depends on both endpoints being mounted.
+
+## Capture an editorial reading
+
+`health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
+compares frozen readings offline. Only `--capture` sends the unit and its
+neighbors to the configured OMP providers (`openai-codex/gpt-5.6-sol` and
+`modal/DeepSeek-V4.1-Flash`). It can incur provider charges. Neither sees
+the other's answer. OMP requires a strict structured yield. Rust checks
+the actual provider, source quotes and qualified claims; a schema alone
+doesn't establish agreement. Keep the ledger: a started request without a valid
+completion requires investigation, not another automatic attempt.
+
+`verified` contains matching role evidence, `disputed` the remaining
+union. Empty results require explicit no-claim reports. A comparison of
+one unit is not a release approval.
+
 ## Browse without loading the book into a prompt
 
 ```sh

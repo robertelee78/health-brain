@@ -1,6 +1,9 @@
 pub(crate) mod claims;
+pub(crate) mod identity;
 pub(crate) mod paths;
+pub(crate) mod readings;
 pub(crate) mod tables;
+mod transport;
 
 use crate::{anchors::Slice, overlay::Unit};
 use anyhow::{Context, Result, ensure};

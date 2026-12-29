@@ -70,6 +70,10 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Validate reviewed identity and scope links across edition snapshots
+    Identity { input: PathBuf },
+    /// Capture two independent readings, or compare frozen readings offline
+    Readings(graph::readings::Args),
     /// Inspect reading links or table structure in source order
     Reading {
         file: PathBuf,
@@ -189,6 +193,8 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Identity { input } => emit(&graph::identity::inspect(&input)?),
+        Command::Readings(args) => emit(&graph::readings::run(args)?),
         Command::Reading {
             file,
             tables,
