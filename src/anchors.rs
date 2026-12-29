@@ -255,7 +255,7 @@ fn classify(line: &str, first: bool) -> Kind {
 
 // Historical ligatures are expanded only in the lookup key. Even a fold
 // producing several scalars still highlights the one original scalar.
-fn fold(key: &mut String, text: &str) {
+pub(crate) fn fold(key: &mut String, text: &str) {
     for c in text.case_fold() {
         match c {
             'æ' => key.push_str("ae"),

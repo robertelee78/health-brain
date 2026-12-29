@@ -306,6 +306,39 @@ impl Reader {
     }
 }
 
+pub fn lookup(book: &Path, index: &Path, word: &str, after: u64) -> Result<Value> {
+    let mut key = String::new();
+    crate::anchors::fold(&mut key, word);
+    ensure!(
+        !key.is_empty() && key.len() <= 256,
+        "expected a word of at most 256 bytes"
+    );
+    let db = Connection::open_with_flags(index, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let source = Connection::open_with_flags(book, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let scope: String = source.query_row("SELECT scope FROM metadata", [], |r| r.get(0))?;
+    let indexed: String = db.query_row("SELECT scope FROM metadata", [], |r| r.get(0))?;
+    ensure!(
+        scope == indexed,
+        "word index does not match installed edition"
+    );
+    let mut stmt=db.prepare("SELECT ordinal, spans FROM occurrence WHERE word=? AND ordinal>? ORDER BY ordinal LIMIT 11")?;
+    let mut rows = stmt.query(params![key, after])?;
+    let mut items = Vec::new();
+    let mut next = None;
+    while let Some(row) = rows.next()? {
+        if items.len() == 10 {
+            next = Some(after + 10);
+            break;
+        }
+        let mut spans: Vec<Value> = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        for span in &mut spans {
+            span["page"] = json!(format!("{scope}:p:{}", span["scan"]));
+        }
+        items.push(json!({"occurrence":row.get::<_,u64>(0)?,"spans":spans}));
+    }
+    Ok(json!({"word":key,"items":items,"after":next,"more":next.is_some()}))
+}
+
 pub fn browse(query: Browse) -> Result<Value> {
     let db = Connection::open_with_flags(&query.file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let scope = db.query_row("SELECT scope FROM metadata", [], |r| r.get(0))?;

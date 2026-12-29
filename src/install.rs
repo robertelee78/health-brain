@@ -421,6 +421,15 @@ impl Plan {
     }
 }
 
+pub fn installed_pack() -> Result<(PathBuf, PathBuf)> {
+    let layout = Layout::new(None)?;
+    let pack = layout
+        .load()?
+        .pack
+        .context("no book installed; this is a CLI-only installation")?;
+    Ok((pack.book.path, pack.query.path))
+}
+
 pub fn install(args: Install) -> Result<()> {
     let host = release::target()?;
     let layout = Layout::new(args.bin_dir)?;

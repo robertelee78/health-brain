@@ -3,6 +3,32 @@
 A Rust CLI for inspecting evidence in historical medical texts. These texts
 describe historical practice, not current medical advice.
 
+## Install the CLI and 1892 edition
+
+macOS arm64 or Linux arm64/x86_64 with `curl` and OpenSSH `ssh-keygen`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/robertelee78/health-brain/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+health-brain doctor
+health-brain lookup bronchitis
+health-brain browse @book --passage home-physician:0219 --limit 2
+health-brain update --check
+health-brain update
+```
+
+`lookup` returns ten exact word occurrences at a time. Pass `--after` the
+returned number for more, or open a `page` handle with `health-brain browse
+@book HANDLE`. The pack is the reviewed SQLite edition and a word index,
+not the original PDF, a diagnosis engine or a semantic graph.
+
+For a preview replace `| sh` with `| sh -s -- --dry-run`. For tools only use
+`| sh -s -- --cli-only`. The script embeds the release verification key
+(`SHA256:m8bTULnsLzlTY0X14LoLeUlzJDVMk6Dqb4xXA9S8G98`). For a pinned
+installer, download the commit-specific script linked in the release notes,
+check its SHA-256 before running `sh install.sh`, and verify the fingerprint
+against `ssh-keygen -lf src/install/release.pub -E sha256` from trusted source.
+
 ## Inventory a source bundle
 
 With Rust 1.89 or newer, from this checkout:
@@ -121,13 +147,13 @@ The inspection database is local, not a reviewed publication.
  
 ## Isolated installer proof
 
-There is no public installer or book pack yet. On macOS arm64 or Linux
+On macOS arm64 or Linux
 arm64/x86_64, `cargo fetch --locked` followed by `sh tests/install/run.sh`
 builds an isolated test release, generates an ephemeral signing key and runs
 the installation checks in disposable homes. Linux needs user and network
 namespaces. The test release uses `install [--dry-run] [--cli-only]
 [--bin-dir PATH]`. The default installs the complete signed fixture; tools-only
-mode must be explicit. A regular development build has no release origin.
+mode must be explicit. Only fixture builds allow a loopback release origin.
 
 For full acceptance, run `sh tests/bootstrap/run.sh` and
 `sh tests/install/run.sh --reviewed reviewed.db` on each target. The latter
@@ -135,8 +161,7 @@ uses OpenSSL for a short-lived loopback HTTPS endpoint and `jq` for the
 navigation checks. It installs a signed local copy of the reviewed export,
 checks ordered pagination and the exact PDF 139 excerpt, and removes the
 temporary homes. Without `--reviewed` it tests the lifecycle only. The
-public bootstrap address is routed locally inside the isolated harness;
-do not run that address directly.
+public bootstrap address is routed locally inside the isolated harness.
 
 `--version` identifies the invoked binary. `status` shows what is installed
 and `doctor` checks its integrity offline. Run `update --check` for download

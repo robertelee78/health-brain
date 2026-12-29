@@ -71,6 +71,12 @@ enum Command {
     },
     /// Open a section, original passage, unit or cited page
     Browse(navigation::Browse),
+    /// Find an exact word in the installed edition, ten occurrences at a time
+    Lookup {
+        word: String,
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+    },
     /// Check the visual review ledger and list scans with open findings
     Review {
         #[command(flatten)]
@@ -162,7 +168,16 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
-        Command::Browse(query) => emit(&navigation::browse(query)?),
+        Command::Browse(mut query) => {
+            if query.file == std::path::Path::new("@book") {
+                query.file = install::installed_pack()?.0;
+            }
+            emit(&navigation::browse(query)?)
+        }
+        Command::Lookup { word, after } => {
+            let (book, index) = install::installed_pack()?;
+            emit(&navigation::lookup(&book, &index, &word, after)?)
+        }
         Command::Index {
             source,
             overlay,

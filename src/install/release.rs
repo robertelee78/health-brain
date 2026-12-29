@@ -1,7 +1,6 @@
 use std::{
     fs::{self, File},
     io,
-    net::SocketAddrV4,
     path::Path,
     process::{Command, Stdio},
 };
@@ -10,6 +9,8 @@ use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(feature = "fixture")]
+use std::net::SocketAddrV4;
 use tempfile::{TempDir, tempdir};
 
 pub(super) fn target() -> Result<&'static str> {
@@ -115,8 +116,9 @@ pub(super) struct SignedManifest {
 
 const MANIFEST_NAMESPACE: &str = "health-brain-manifest-v1";
 
-// Only the isolated loopback fixture is supported. No environment value is
-// consulted at run time for the origin, signing identity or key.
+// Both trust inputs are fixed at compile time. Only fixture builds allow HTTP.
+#[cfg(not(feature = "fixture"))]
+const CHANNEL: &str = "https://github.com/robertelee78/health-brain/releases/latest/download";
 pub(super) struct Release {
     origin: &'static str,
     scratch: TempDir,
@@ -124,17 +126,21 @@ pub(super) struct Release {
 
 impl Release {
     pub fn open() -> Result<Self> {
-        let origin =
-            option_env!("HB_RELEASE_ORIGIN").context("this build has no release origin")?;
-        let addr: SocketAddrV4 = origin
-            .strip_prefix("http://")
-            .context("expected fixture origin")?
-            .parse()?;
-        ensure!(
-            addr.ip().is_loopback() && addr.port() != 0,
-            "expected loopback fixture origin"
-        );
-        let key = option_env!("HB_RELEASE_PUBKEY").context("this build has no release key")?;
+        #[cfg(feature = "fixture")]
+        let (origin, key) = {
+            let origin = env!("HB_RELEASE_ORIGIN");
+            let addr: SocketAddrV4 = origin
+                .strip_prefix("http://")
+                .context("expected fixture origin")?
+                .parse()?;
+            ensure!(
+                addr.ip().is_loopback() && addr.port() != 0,
+                "expected loopback fixture origin"
+            );
+            (origin, env!("HB_RELEASE_PUBKEY"))
+        };
+        #[cfg(not(feature = "fixture"))]
+        let (origin, key) = (CHANNEL, include_str!("release.pub").trim());
         let blob = key
             .strip_prefix("ssh-ed25519 ")
             .context("expected Ed25519 key")?;
@@ -188,18 +194,30 @@ impl Release {
     }
 
     pub fn fetch(&self, asset: &str, path: &Path, limit: u64) -> Result<()> {
-        let status = Command::new("curl")
-            .args([
-                "-q",
-                "-fsS",
-                "--noproxy",
-                "*",
-                "--max-time",
-                "120",
-                "--max-filesize",
-            ])
+        let mut curl = Command::new("curl");
+        curl.args(["-q", "-fsS"]);
+        let url = if cfg!(feature = "fixture") {
+            curl.args(["--noproxy", "*"]);
+            format!("{}/v1/{asset}", self.origin)
+        } else {
+            curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
+            let host = target()?;
+            let name = match asset {
+                "manifest.json" | "manifest.json.sig" => format!("{host}-{asset}"),
+                "book" => "1892-book.sqlite".into(),
+                "query" => "1892-words.sqlite".into(),
+                _ if asset == format!("{host}/health-brain") => format!("health-brain-{host}"),
+                _ if asset == format!("{host}/health-brain.sig") => {
+                    format!("health-brain-{host}.sig")
+                }
+                _ => bail!("unknown release asset"),
+            };
+            format!("{}/{name}", self.origin)
+        };
+        let status = curl
+            .args(["--max-time", "300", "--max-filesize"])
             .arg(limit.to_string())
-            .arg(format!("{}/v1/{asset}", self.origin))
+            .arg(url)
             .stdin(Stdio::null())
             .stdout(File::create_new(path)?)
             .status()

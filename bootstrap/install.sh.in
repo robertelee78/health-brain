@@ -1,5 +1,5 @@
 #!/bin/sh
-# Isolated proof only. For a pinned bootstrap, obtain install.sh at an immutable
+# For a pinned bootstrap, obtain install.sh at an immutable
 # release commit, compare its SHA-256 to the independently published digest,
 # and compare the embedded key's `ssh-keygen -lf key.pub -E sha256` fingerprint
 # with the release fingerprint before running `sh install.sh`.
@@ -27,9 +27,13 @@
     trap 'exit 1' HUP INT TERM
     printf 'release %s\n' "$pubkey" > "$dir/signers"
     binary=$dir/health-brain
-    url=$origin/v1/$target/health-brain
-    curl -q -fsS -o "$binary" "$url"
-    curl -q -fsS -o "$binary.sig" "$url.sig"
+    case "$origin" in
+        https://*) url=$origin/health-brain-$target; protocols='=https' ;;
+        http://127.*) url=$origin/v1/$target/health-brain; protocols='=http' ;;
+        *) exit 1 ;;
+    esac
+    curl -q -fsSL --proto "$protocols" --proto-redir "$protocols" -o "$binary" "$url"
+    curl -q -fsSL --proto "$protocols" --proto-redir "$protocols" -o "$binary.sig" "$url.sig"
     if ! ssh-keygen -q -Y verify -f "$dir/signers" -I release -n health-brain-binary-v1 \
         -s "$binary.sig" < "$binary"; then
         echo 'health-brain: binary signature verification failed' >&2
