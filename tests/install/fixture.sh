@@ -4,11 +4,27 @@ set -eu
 . tests/bootstrap/release.sh
 repo_root=$PWD
 export CARGO_HOME=$1 CARGO_TARGET_DIR=$2 CARGO_PROFILE_DEV_DEBUG=0
+# Render another isolated release at build time. Strip exactly the two
+# permitted substitutions and compare both scripts with the same template.
+ssh-keygen -q -t ed25519 -N '' -C wrong -f "$fixture/other"
+other_key=$(cut -d ' ' -f 1-2 "$fixture/other.pub")
+other_origin=http://127.0.0.1:$tls_port
+HB_RELEASE_PUBKEY=$other_key HB_RELEASE_ORIGIN=$other_origin \
+    rustc --edition=2021 bootstrap/render.rs -o "$fixture/other-render"
+"$fixture/other-render" > "$fixture/variant"
+compare_template() {
+    grep -Fxq "    origin='$2'" "$1"
+    grep -Fxq "    pubkey='$3'" "$1"
+    sed -e "s|^    origin=.*|    origin='@HB_RELEASE_ORIGIN@'|" \
+        -e "s|^    pubkey=.*|    pubkey='@HB_RELEASE_PUBKEY@'|" "$1" | cmp - bootstrap/install.sh.in
+}
+compare_template "$origin_root/install.sh" "$HB_RELEASE_ORIGIN" "$HB_RELEASE_PUBKEY"
+compare_template "$fixture/variant" "$other_origin" "$other_key"
+echo 'template parity: only embedded origin and public key differ'
 cargo build --locked --offline --features fixture --quiet
 cp "$CARGO_TARGET_DIR/debug/health-brain" "$binary"
 sign_binary
 cd "$fixture"
-ssh-keygen -q -t ed25519 -N '' -C wrong -f "$fixture/other"
 book=$origin_root/v1/book
 query=$origin_root/v1/query
 printf 'historical edition fixture\n' > "$book"

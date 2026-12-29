@@ -129,6 +129,15 @@ namespaces. The test release uses `install [--dry-run] [--cli-only]
 [--bin-dir PATH]`. The default installs the complete signed fixture; tools-only
 mode must be explicit. A regular development build has no release origin.
 
+For full acceptance, run `sh tests/bootstrap/run.sh` and
+`sh tests/install/run.sh --reviewed reviewed.db` on each target. The latter
+uses OpenSSL for a short-lived loopback HTTPS endpoint and `jq` for the
+navigation checks. It installs a signed local copy of the reviewed export,
+checks ordered pagination and the exact PDF 139 excerpt, and removes the
+temporary homes. Without `--reviewed` it tests the lifecycle only. The
+public bootstrap address is routed locally inside the isolated harness;
+do not run that address directly.
+
 `--version` identifies the invoked binary. `status` shows what is installed
 and `doctor` checks its integrity offline. Run `update --check` for download
 sizes, then `update` to apply a compatible release. Use `uninstall --dry-run`

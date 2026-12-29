@@ -1,8 +1,14 @@
 #!/bin/sh
 set -eu
-if [ "$#" = 0 ]; then
-    exec sh tests/bootstrap/harness.sh "$0" "${CARGO_HOME:-$HOME/.cargo}" "${CARGO_TARGET_DIR:-$PWD/target}/fixture"
+if [ "$#" = 0 ] || [ "$1" = --reviewed ]; then
+    reviewed=
+    if [ "$#" != 0 ]; then
+        test "$#" = 2 && test -s "$2" || exit 2
+        reviewed=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+    fi
+    exec sh tests/bootstrap/harness.sh "$0" "${CARGO_HOME:-$HOME/.cargo}" "${CARGO_TARGET_DIR:-$PWD/target}/fixture" "$reviewed"
 fi
+reviewed=$3
 . tests/install/fixture.sh
 
 healthy() {
@@ -16,6 +22,9 @@ healthy() {
     "$link" --version
 }
 
+cp "$book" small-book
+( . "$repo_root/tests/install/accept.sh" )
+: > "$request_log"
 snapshot > before
 bootstrap --dry-run > preview
 test -s preview
