@@ -22,7 +22,8 @@ case $target in
         fi ;;
 esac
 
-fixture=$(mktemp -d "${TMPDIR:-/tmp}/hb-proof.XXXXXXXXXX")
+tmp=${TMPDIR:-/tmp}
+fixture=$(mktemp -d "${tmp%/}/hb-proof.XXXXXXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
 trap 'exit 1' HUP INT TERM
 origin_root=$fixture/www

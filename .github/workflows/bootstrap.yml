@@ -3,6 +3,10 @@ name: Signed bootstrap
 on:
   push:
     branches: ['hb/**']
+    paths:
+      - 'bootstrap/**'
+      - 'tests/bootstrap/**'
+      - '.github/workflows/bootstrap.yml'
 
 permissions:
   contents: read

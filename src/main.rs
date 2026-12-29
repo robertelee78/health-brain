@@ -1,4 +1,5 @@
 mod anchors;
+mod install;
 mod inventory;
 
 use anyhow::Result;
@@ -27,6 +28,8 @@ struct Source {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Install or repair a verified user-local runtime
+    Install(install::Install),
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
     /// Emit exact segment offsets and residual text spans, or look up one word
@@ -48,6 +51,7 @@ fn emit(value: &impl serde::Serialize) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Install(args) => install::install(args),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Anchors { source, word } => {
             let book = inventory::import(&source.root, &source.manifest)?;

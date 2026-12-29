@@ -39,3 +39,13 @@ Each hit is an ordered list of original spans. Count Unicode scalar values
 from zero in the decoded Markdown, preserving all newlines; `end` is exclusive.
 A word joined across pages points to both original fragments. Omit `--word`
 to inspect the complete segment, residual and token records.
+
+## Isolated installer proof
+
+There is no public installer or book pack yet. On macOS arm64 or Linux
+arm64/x86_64, `cargo fetch --locked` followed by `sh tests/install/run.sh`
+builds an isolated test release, generates an ephemeral signing key and runs
+the installation checks in disposable homes. Linux needs user and network
+namespaces. The test release uses `install [--dry-run] [--cli-only]
+[--bin-dir PATH]`. The default installs the complete signed fixture; tools-only
+mode must be explicit. A regular development build has no release origin.
