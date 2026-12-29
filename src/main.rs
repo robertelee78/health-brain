@@ -70,6 +70,17 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Inspect reading links or table structure in source order
+    Reading {
+        file: PathBuf,
+        #[arg(long)]
+        tables: bool,
+        /// Reviewed cell-to-scope links (JSON array)
+        #[arg(long, requires = "tables")]
+        reviews: Option<PathBuf>,
+    },
+    /// Validate source-anchored observation proposals, not editorial approval
+    Claims { file: PathBuf, input: PathBuf },
     /// Inspect or verify ordered source evidence in a reviewed edition
     Evidence {
         file: PathBuf,
@@ -178,6 +189,18 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Reading {
+            file,
+            tables,
+            reviews,
+        } => {
+            let source = graph::Source::open(&file)?;
+            graph::reading(&source, tables, reviews.as_deref())
+        }
+        Command::Claims { file, input } => {
+            let source = graph::Source::open(&file)?;
+            emit(&graph::claims::inspect(&source, &input)?)
+        }
         Command::Evidence {
             mut file,
             unit,

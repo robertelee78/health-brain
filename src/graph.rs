@@ -1,3 +1,7 @@
+pub(crate) mod claims;
+pub(crate) mod paths;
+pub(crate) mod tables;
+
 use crate::{anchors::Slice, overlay::Unit};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags};
@@ -8,7 +12,7 @@ use std::path::Path;
 // Trust the released ADR-001 snapshot, not a revision claimed by the input file.
 const BOOK_1892: &str = "7f403803c114d3206af7ab254a21fa0686773839c02510ff4c45db02fa2b2d16";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
     revision: String,
@@ -34,6 +38,68 @@ impl Source {
         );
         let revision = db.query_row("SELECT json_extract(record,'$.revision') FROM evidence WHERE kind='edition' AND key='coverage'", [], |row| row.get(0))?;
         Ok(Self { db, revision })
+    }
+
+    fn units(&self) -> Result<Vec<Unit>> {
+        let mut units = self
+            .db
+            .prepare("SELECT record FROM evidence WHERE kind='unit'")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|row| Ok(serde_json::from_str::<Unit>(&row?)?))
+            .collect::<Result<Vec<_>>>()?;
+        units.sort_unstable_by_key(|u| {
+            let first = &u.pieces[0];
+            (first.span.scan, first.span.start)
+        });
+        Ok(units)
+    }
+
+    fn text(&self, unit: &Unit) -> Result<String> {
+        let mut text = String::new();
+        for (i, p) in unit.pieces.iter().enumerate() {
+            if i != 0 {
+                text.push('\n');
+            }
+            text.push_str(&self.quote(p.span)?);
+        }
+        Ok(text)
+    }
+
+    // Map a parser's UTF-8 range back to real page spans. Joining newlines
+    // belong to neither scan and are never evidence.
+    fn anchor(&self, unit: &Unit, range: std::ops::Range<usize>) -> Result<Vec<Evidence>> {
+        let text = self.text(unit)?;
+        ensure!(
+            text.get(range.clone()).is_some(),
+            "invalid parser byte range"
+        );
+        let mut start = text[..range.start].chars().count();
+        let mut end = start + text[range].chars().count();
+        let mut result = Vec::new();
+        for piece in &unit.pieces {
+            let p = piece.span;
+            let len = p.end - p.start;
+            if start < len && start < end {
+                let span = Slice {
+                    scan: p.scan,
+                    start: p.start + start,
+                    end: p.start + end.min(len),
+                };
+                result.push(Evidence {
+                    revision: self.revision.clone(),
+                    unit: unit.id.clone(),
+                    span,
+                    quote: self.quote(span)?,
+                });
+            }
+            if end <= len + 1 {
+                break;
+            }
+            start = start.saturating_sub(len + 1);
+            end -= len + 1;
+        }
+        ensure!(!result.is_empty(), "range has no source characters");
+        Ok(result)
     }
 
     fn unit(&self, id: &str) -> Result<Unit> {
@@ -88,6 +154,19 @@ impl Source {
             );
         }
         Ok(())
+    }
+}
+
+pub fn reading(source: &Source, tables: bool, reviews: Option<&Path>) -> Result<()> {
+    let units = source.units()?;
+    if let Some(path) = reviews {
+        let links: Vec<tables::ScopeReview> =
+            serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
+        crate::emit(&tables::build_with_reviews(source, &units, &links)?)
+    } else if tables {
+        crate::emit(&tables::build(source, &units)?)
+    } else {
+        crate::emit(&paths::build(source, &units)?)
     }
 }
 

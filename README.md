@@ -144,6 +144,28 @@ quote, narrow the range and text together within one piece. Verification
 checks every quote in the supplied order, not the truth of a claim.
 Use the released `1892-book.sqlite` in place of `@book` for offline use.
 
+## Inspect reading structure and proposed claims
+
+`health-brain reading 1892-book.sqlite` emits reading links. Add `--tables`
+for the table evidence. `--tables --reviews links.json` checks an array of
+links with `cell` and `support` citations, `reviewer`, `role` (`population`,
+`unit` or `exception`) and `decision` (`supported` or `disputed`).
+A neighboring paragraph is not automatically a
+continuation. Do not use unresolved references as verified targets.
+
+`health-brain claims 1892-book.sqlite proposals.json` checks proposals, not
+their editorial acceptance. Supply `{"schema":1,"claims":[],"patterns":[]}`.
+Each claim needs `subject`, `predicate` and `object` arrays of source citations,
+a `relation` such as `sign`, and a `qualifiers` array. A qualifier has a
+`target` (`claim`, `subject`, `relation` or `object`), `evidence` citations
+and a `detail` such as `{"kind":"frequency","value":"usual"}`. Omit silent
+dimensions. Unknown vocabulary goes to `vocabulary_review`, not the graph.
+
+Use the returned claim IDs as `members` of an explicit `combination` or
+`sequence` pattern. Supply `kind`, `members`, `membership` evidence and
+`order` evidence (empty for combinations) alongside the original claims.
+A partial list of signs is not evidence of an ordered pattern.
+
 ## Browse without loading the book into a prompt
 
 ```sh
