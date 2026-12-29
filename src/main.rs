@@ -1,6 +1,7 @@
 mod anchors;
 mod install;
 mod inventory;
+mod navigation;
 mod overlay;
 mod review;
 
@@ -48,6 +49,17 @@ enum Command {
     },
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
+    /// Build a local source directory for inspection, not a publication
+    Index {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        overlay: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Open a section, original passage, unit or cited page
+    Browse(navigation::Browse),
     /// Check the visual review ledger and list scans with open findings
     Review {
         #[command(flatten)]
@@ -87,6 +99,19 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Browse(query) => emit(&navigation::browse(query)?),
+        Command::Index {
+            source,
+            overlay,
+            output,
+        } => {
+            let book = inventory::import(&source.root, &source.manifest)?;
+            let index = anchors::build(&source.root, &book)?;
+            let structure = overlay::apply(&source.root, &book, &index, overlay::read(&overlay)?)?;
+            navigation::create(&output, |db| {
+                navigation::index(db, &source.root, &book, &structure)
+            })
+        }
         Command::Review { source, ledger } => {
             let book = inventory::import(&source.root, &source.manifest)?;
             emit(&review::Review::read(&ledger, &book)?.summary())

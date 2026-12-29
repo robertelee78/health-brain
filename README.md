@@ -69,6 +69,22 @@ when present. `evidence` is the reviewer's observation, not a quotation.
 A successful join proves ledger coverage, **not** that the findings are
 resolved. Read `flagged_scans` before using the edition.
 
+## Browse without loading the book into a prompt
+
+```sh
+health-brain index --root /path/to/bundle --manifest editions/1892/manifest.json \
+  --overlay editions/1892/overlay.json --output inspection.db
+health-brain browse inspection.db --limit 2
+health-brain browse inspection.db --passage home-physician:0219 --limit 2
+```
+
+Open an item's `handle` with `health-brain browse inspection.db HANDLE`.
+Follow a unit's `first_page` for the original transcription. `previous` and
+`next` point to neighboring entries, not continuations. When `more` is true,
+repeat the same query with `--after TOKEN` using the returned `after` value.
+A read returns at most ten entries or text fragments (800 scalars each).
+The inspection database is local, not a reviewed publication.
+ 
 ## Isolated installer proof
 
 There is no public installer or book pack yet. On macOS arm64 or Linux
