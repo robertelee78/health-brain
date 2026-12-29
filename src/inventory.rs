@@ -114,11 +114,11 @@ pub struct Passage {
 }
 
 #[derive(Deserialize)]
-struct PassageRow {
-    id: String,
+pub(crate) struct PassageRow {
+    pub(crate) id: String,
     path: Vec<String>,
     kind: String,
-    segments: Vec<(usize, String)>,
+    pub(crate) segments: Vec<(usize, String)>,
     pdf: Vec<usize>,
     printed: Vec<Option<u32>>,
 }
@@ -163,6 +163,19 @@ fn read_source(root: &Path, path: &Path) -> Result<(Source, Vec<u8>)> {
     Ok((source, bytes))
 }
 
+impl Source {
+    /// Reread inside the canonical bundle root, binding the bytes to this inventory.
+    pub(crate) fn read_verified(&self, root: &Path) -> Result<Vec<u8>> {
+        let (source, bytes) = read_source(root, &self.path)?;
+        ensure!(
+            source.sha256 == self.sha256 && source.bytes == self.bytes,
+            "source changed since inventory: {}",
+            self.path.display()
+        );
+        Ok(bytes)
+    }
+}
+
 fn pdf_ledger(root: &Path, path: &Path) -> Result<(Source, Vec<Scan>)> {
     let (source, bytes) = read_source(root, path)?;
     // Walk the page tree without decoding the book's image and content streams.
@@ -201,7 +214,7 @@ fn row(ledger: &mut [Scan], scan: usize) -> Result<&mut Scan> {
         .with_context(|| format!("scan {scan} outside 1..={n}"))
 }
 
-fn json_lines<T: DeserializeOwned>(
+pub(crate) fn json_lines<T: DeserializeOwned>(
     bytes: &[u8],
     mut visit: impl FnMut(usize, T) -> Result<()>,
 ) -> Result<usize> {
@@ -514,7 +527,7 @@ pub fn import(root: &Path, manifest: &Path) -> Result<Inventory> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use lopdf::{Document, Object, dictionary};
     use tempfile::{TempDir, tempdir};
@@ -531,7 +544,7 @@ mod tests {
     const FIRST: &str = r#"{"id":"z","path":["Introduction","Été"],"kind":"text","segments":[[3,"Été"],[3,"au"]],"pdf":[3],"printed":[7]}"#;
     const SECOND: &str = r#"{"id":"b","path":["Introduction"],"kind":"text","segments":[[3,"sud"],[4,"fin"]],"pdf":[3,4],"printed":[7,null]}"#;
 
-    fn bundle() -> Result<TempDir> {
+    pub(crate) fn bundle() -> Result<TempDir> {
         let dir = tempdir()?;
         let root = dir.path();
         let mut doc = Document::with_version("1.4");

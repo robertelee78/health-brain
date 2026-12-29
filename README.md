@@ -28,3 +28,14 @@ Correction lines identify a `page` and `kind`. Optional `hints` points to
 JSON lines joined by passage `id`; hints are not evidence and do not determine
 the source revision. Use `annotations` as in the supplied manifest to distinguish
 observed labels, inferred candidates and replacement provenance.
+
+## Trace words back to the page
+
+```sh
+health-brain anchors --root /path/to/bundle --manifest editions/1892/manifest.json --word bronchitis
+```
+
+Each hit is an ordered list of original spans. Count Unicode scalar values
+from zero in the decoded Markdown, preserving all newlines; `end` is exclusive.
+A word joined across pages points to both original fragments. Omit `--word`
+to inspect the complete segment, residual and token records.

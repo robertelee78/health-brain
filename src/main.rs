@@ -1,3 +1,4 @@
+mod anchors;
 mod inventory;
 
 use anyhow::Result;
@@ -28,6 +29,13 @@ struct Source {
 enum Command {
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
+    /// Emit exact segment offsets and residual text spans, or look up one word
+    Anchors {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        word: Option<String>,
+    },
 }
 
 fn emit(value: &impl serde::Serialize) -> Result<()> {
@@ -41,5 +49,13 @@ fn emit(value: &impl serde::Serialize) -> Result<()> {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Anchors { source, word } => {
+            let book = inventory::import(&source.root, &source.manifest)?;
+            let index = anchors::build(&source.root, &book)?;
+            match word {
+                Some(word) => emit(&index.lookup(&word)),
+                None => emit(&index),
+            }
+        }
     }
 }
