@@ -1,6 +1,7 @@
 mod anchors;
 mod install;
 mod inventory;
+mod overlay;
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
@@ -32,6 +33,13 @@ enum Command {
     Install(install::Install),
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
+    /// Apply reviewed subject boundaries without modifying the transcription
+    Structure {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        overlay: PathBuf,
+    },
     /// Emit exact segment offsets and residual text spans, or look up one word
     Anchors {
         #[command(flatten)]
@@ -53,6 +61,16 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Install(args) => install::install(args),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Structure { source, overlay } => {
+            let book = inventory::import(&source.root, &source.manifest)?;
+            let index = anchors::build(&source.root, &book)?;
+            emit(&overlay::apply(
+                &source.root,
+                &book,
+                &index,
+                overlay::read(&overlay)?,
+            )?)
+        }
         Command::Anchors { source, word } => {
             let book = inventory::import(&source.root, &source.manifest)?;
             let index = anchors::build(&source.root, &book)?;

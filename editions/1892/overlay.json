@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "work": "home-physician",
+  "edition": "1892",
+  "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+  "layer": "edited-markdown",
+  "transcription_sha256": "fdbaa6e65c834e119cc8f001af36ec88eab4e48116badd448e01ef89d9a49638",
+  "reviewer": "omp: source collation",
+  "blocks": [
+    {
+      "first": "home-physician:0196",
+      "last": "home-physician:0196",
+      "reason": "PDF 126 labels the plate, not the treatment above.",
+      "steps": [
+        {
+          "passage": "home-physician:0196",
+          "segment": 1,
+          "scan": 126,
+          "start": 689,
+          "expected": "LUNGS.",
+          "subject": "Lungs",
+          "role": "plate label"
+        }
+      ]
+    },
+    {
+      "first": "home-physician:0218",
+      "last": "home-physician:0219",
+      "reason": "The formula crosses the passage break; the italic child lead changes subject on PDF 139.",
+      "steps": [
+        {
+          "passage": "home-physician:0218",
+          "segment": 1,
+          "scan": 138,
+          "start": 1542,
+          "expected": "***Treatment.***—It is often possible to c",
+          "subject": "Bronchitis",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:0219",
+          "segment": 2,
+          "scan": 139,
+          "start": 616,
+          "expected": "*Acute Bronchitis in Young Children* requi",
+          "subject": "Acute Bronchitis in Young Children",
+          "role": "symptoms"
+        },
+        {
+          "passage": "home-physician:0219",
+          "segment": 3,
+          "scan": 139,
+          "start": 1108,
+          "expected": "The most efficient means of relieving this",
+          "subject": "Acute Bronchitis in Young Children",
+          "role": "treatment"
+        }
+      ]
+    },
+    {
+      "first": "home-physician:0394",
+      "last": "home-physician:0396",
+      "reason": "An italic uterine lead, then a separate unmarked infant discussion, interrupt the lead-colic heading.",
+      "steps": [
+        {
+          "passage": "home-physician:0394",
+          "segment": 1,
+          "scan": 266,
+          "start": 862,
+          "expected": "***Treatment.***—To relieve the pain occur",
+          "subject": "Lead colic",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:0394",
+          "segment": 3,
+          "scan": 266,
+          "start": 1771,
+          "expected": "*Uterine colic* is apt to occur during var",
+          "subject": "Uterine colic",
+          "role": "discussion"
+        },
+        {
+          "passage": "home-physician:0395",
+          "segment": 1,
+          "scan": 266,
+          "start": 2150,
+          "expected": "Infants are especially susceptible to coli",
+          "subject": "Infant colic",
+          "role": "causes"
+        },
+        {
+          "passage": "home-physician:0395",
+          "segment": 3,
+          "scan": 267,
+          "start": 165,
+          "expected": "An infant afflicted with colic is very res",
+          "subject": "Infant colic",
+          "role": "symptoms"
+        },
+        {
+          "passage": "home-physician:0396",
+          "segment": 1,
+          "scan": 267,
+          "start": 375,
+          "expected": "***Treatment.***—Infants can be usually pr",
+          "subject": "Infant colic",
+          "role": "treatment"
+        }
+      ]
+    },
+    {
+      "first": "home-physician:1280",
+      "last": "home-physician:1287",
+      "reason": "Punctured running heads persist across two explicit changes of wound type.",
+      "steps": [
+        {
+          "passage": "home-physician:1280",
+          "segment": 1,
+          "scan": 797,
+          "start": 1492,
+          "expected": "By carefully providing for the escape of m",
+          "subject": "Punctured wounds",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:1280",
+          "segment": 2,
+          "scan": 797,
+          "start": 1596,
+          "expected": "*Lacerated wounds* usually give the patien",
+          "subject": "Lacerated wounds",
+          "role": "healing"
+        },
+        {
+          "passage": "home-physician:1282",
+          "segment": 5,
+          "scan": 799,
+          "start": 716,
+          "expected": "In dressing all wounds, care should be tak",
+          "subject": "Lacerated wounds",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:1285",
+          "segment": 1,
+          "scan": 800,
+          "start": 1730,
+          "expected": "*Contused wounds* are those in which the s",
+          "subject": "Contused wounds",
+          "role": "description"
+        },
+        {
+          "passage": "home-physician:1286",
+          "segment": 1,
+          "scan": 801,
+          "start": 162,
+          "expected": "*Treatment.*—The general principles requir",
+          "subject": "Contused wounds",
+          "role": "treatment"
+        }
+      ]
+    },
+    {
+      "first": "home-physician:1936",
+      "last": "home-physician:1943",
+      "reason": "Preserve comparisons rather than assigning common signs to one disease. Causes returns to false croup before shifting back within a paragraph.",
+      "steps": [
+        {
+          "passage": "home-physician:1936",
+          "segment": 1,
+          "scan": 1156,
+          "start": 350,
+          "expected": "Genuine croup, which means an inflammation",
+          "subject": "True and false croup",
+          "role": "comparison"
+        },
+        {
+          "passage": "home-physician:1936",
+          "segment": 2,
+          "scan": 1156,
+          "start": 1008,
+          "expected": "*False croup* is one of the most frequent ",
+          "subject": "False croup",
+          "role": "symptoms"
+        },
+        {
+          "passage": "home-physician:1937",
+          "segment": 1,
+          "scan": 1157,
+          "start": 13,
+          "expected": "If the affection be simply false croup the",
+          "subject": "True and false croup",
+          "role": "comparison"
+        },
+        {
+          "passage": "home-physician:1937",
+          "segment": 2,
+          "scan": 1157,
+          "start": 936,
+          "expected": "The chief element in the production of fal",
+          "subject": "False croup",
+          "role": "mechanism"
+        },
+        {
+          "passage": "home-physician:1938",
+          "segment": 1,
+          "scan": 1157,
+          "start": 1219,
+          "expected": "***Treatment.***—The object of treatment i",
+          "subject": "False croup",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:1939",
+          "segment": 1,
+          "scan": 1158,
+          "start": 189,
+          "expected": "*True Croup*, also called fibrinous, membr",
+          "subject": "True croup",
+          "role": "description"
+        },
+        {
+          "passage": "home-physician:1939",
+          "segment": 2,
+          "scan": 1158,
+          "start": 741,
+          "expected": "True croup is distinguished from false cro",
+          "subject": "True and false croup",
+          "role": "comparison"
+        },
+        {
+          "passage": "home-physician:1940",
+          "segment": 1,
+          "scan": 1158,
+          "start": 1729,
+          "expected": "***Symptoms.***—Most of the symptoms of sp",
+          "subject": "True and false croup",
+          "role": "symptom comparison"
+        },
+        {
+          "passage": "home-physician:1940",
+          "segment": 3,
+          "scan": 1159,
+          "start": 198,
+          "expected": "During the succeeding day the condition us",
+          "subject": "True croup",
+          "role": "symptoms"
+        },
+        {
+          "passage": "home-physician:1941",
+          "segment": 1,
+          "scan": 1159,
+          "start": 1086,
+          "expected": "***Treatment.***—The appearance of any sym",
+          "subject": "True croup",
+          "role": "treatment"
+        },
+        {
+          "passage": "home-physician:1943",
+          "segment": 1,
+          "scan": 1163,
+          "start": 1069,
+          "expected": "*Causes.*—The cause of false croup is usua",
+          "subject": "False croup",
+          "role": "causes"
+        },
+        {
+          "passage": "home-physician:1943",
+          "segment": 1,
+          "scan": 1163,
+          "start": 1197,
+          "expected": "True croup often appears to be the result ",
+          "subject": "True croup",
+          "role": "causes"
+        }
+      ]
+    }
+  ]
+}

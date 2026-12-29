@@ -40,6 +40,21 @@ from zero in the decoded Markdown, preserving all newlines; `end` is exclusive.
 A word joined across pages points to both original fragments. Omit `--word`
 to inspect the complete segment, residual and token records.
 
+## Inspect reviewed subjects
+
+```sh
+health-brain structure --root /path/to/bundle --manifest editions/1892/manifest.json \
+  --overlay editions/1892/overlay.json
+```
+
+An overlay block covers consecutive passage IDs, inclusive. Its first step
+starts at the first segment. Each step identifies the next unit by passage,
+one-based segment, scan, absolute scalar offset and exact leading text.
+A unit extends to the next step or the end of the block. Unedited passages
+retain their original structure. `passages` maps original IDs to ordered unit
+IDs; `successors` records replaced unit IDs for splits and merges. Never use
+a unit with unresolved interpretations as evidence for a scoped claim.
+
 ## Isolated installer proof
 
 There is no public installer or book pack yet. On macOS arm64 or Linux
