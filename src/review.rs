@@ -11,6 +11,8 @@ pub struct Review {
     pub revision: String,
     pub pdf_sha256: String,
     pub manifest_sha256: String,
+    pub review_run: String,
+    pub reviewer: String,
     pub scans: Vec<Disposition>,
 }
 
@@ -19,7 +21,10 @@ pub struct Review {
 pub struct Disposition {
     pub scan: usize,
     pub page_sha256: Option<String>,
-    pub reviewer: String,
+    pub method: String,
+    pub anchor: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclusion_reason: Option<String>,
     pub kind: Kind,
     pub evidence: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,6 +40,8 @@ pub enum Kind {
     Blank,
     Target,
     Duplicate,
+    Flap,
+    Uncertain,
     Unreadable,
     Untranscribed,
 }
@@ -63,6 +70,7 @@ pub struct Summary<'a> {
     scans: usize,
     by_disposition: BTreeMap<Kind, usize>,
     findings: usize,
+    requires_resolution: bool,
     flagged_scans: Vec<usize>,
 }
 
@@ -81,7 +89,9 @@ impl Review {
 
     pub fn validate(&self, book: &Inventory) -> Result<()> {
         ensure!(
-            self.schema == 1
+            self.schema == 2
+                && !self.review_run.trim().is_empty()
+                && !self.reviewer.trim().is_empty()
                 && self.revision == book.revision
                 && self.pdf_sha256 == book.inputs.pdf.sha256
                 && self.manifest_sha256 == book.inputs.manifest_sha256,
@@ -101,9 +111,28 @@ impl Review {
                 "stale transcription review at scan {n}"
             );
             ensure!(
-                !entry.reviewer.trim().is_empty() && !entry.evidence.trim().is_empty(),
-                "reviewer and visual evidence required at scan {n}"
+                !entry.method.trim().is_empty()
+                    && !entry.evidence.trim().is_empty()
+                    && entry.anchor == format!("sha256:{}#page={n}", self.pdf_sha256),
+                "anchored visual evidence and review method required at scan {n}"
             );
+            if matches!(
+                entry.kind,
+                Kind::Blank | Kind::Target | Kind::Duplicate | Kind::Unreadable
+            ) {
+                ensure!(
+                    entry
+                        .exclusion_reason
+                        .as_ref()
+                        .is_some_and(|s| !s.trim().is_empty()),
+                    "exclusion needs a reason at scan {n}"
+                );
+            } else {
+                ensure!(
+                    entry.exclusion_reason.is_none(),
+                    "unexpected exclusion at scan {n}"
+                );
+            }
             for finding in &entry.findings {
                 ensure!(
                     !finding.region.trim().is_empty() && !finding.detail.trim().is_empty(),
@@ -125,7 +154,11 @@ impl Review {
                         "cannot exclude transcribed or disputed content at scan {n}"
                     );
                 }
-                Kind::Duplicate => {
+                Kind::Uncertain => ensure!(
+                    entry.findings.iter().any(|f| f.kind == Concern::Uncertain),
+                    "missing uncertainty finding at scan {n}"
+                ),
+                Kind::Duplicate | Kind::Flap => {
                     let retained = entry
                         .retained
                         .and_then(|r| self.scans.get(r.wrapping_sub(1)))
@@ -150,7 +183,7 @@ impl Review {
                     entry.retained == Some(replacement.active_scan),
                     "replacement does not cite active scan at {n}"
                 );
-            } else if entry.kind != Kind::Duplicate {
+            } else if !matches!(entry.kind, Kind::Duplicate | Kind::Flap) {
                 ensure!(
                     entry.retained.is_none(),
                     "unexpected retained copy at scan {n}"
@@ -177,6 +210,7 @@ impl Review {
             by_disposition,
             findings,
             flagged_scans,
+            requires_resolution: findings != 0,
         }
     }
 }
@@ -197,6 +231,17 @@ mod tests {
                 .iter()
                 .any(|f| f.kind == Concern::Omission)
         );
+        assert!(review.summary().requires_resolution);
+        assert_eq!(review.scans[244].retained, Some(235));
+        let reason = review.scans[10].exclusion_reason.take();
+        assert!(review.validate(&book).is_err());
+        review.scans[10].exclusion_reason = reason;
+        let anchor = std::mem::take(&mut review.scans[10].anchor);
+        assert!(review.validate(&book).is_err());
+        review.scans[10].anchor = anchor;
+        let run = std::mem::take(&mut review.review_run);
+        assert!(review.validate(&book).is_err());
+        review.review_run = run;
         let tail = review.scans.pop().unwrap();
         assert!(review.validate(&book).is_err());
         review.scans.push(tail);
