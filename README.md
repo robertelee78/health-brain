@@ -83,6 +83,26 @@ not quotations. Neither operation rewrites the source. Unreadable marks stay
 uncertain; a retained view points through the ledger to an unobscured scan.
 Changes to the ledger or subject overlay require renewed review.
 
+## Export a reviewed edition locally
+
+```sh
+health-brain export --root /path/to/bundle --manifest editions/1892/manifest.json \
+  --ledger editions/1892/review.json --overlay editions/1892/overlay.json \
+  --resolutions editions/1892/resolutions.json --output reviewed.db
+health-brain browse reviewed.db --passage home-physician:0219 --limit 2
+```
+
+Choose a new output path for each build. No output is promoted until the
+review, decisions, ordered slices, identity map and navigation index agree.
+`browse` quotes the original transcription, not proposed readings.
+
+In SQLite, `SELECT record FROM evidence WHERE kind='edition' AND key='coverage'`
+returns the counts. Other edition keys are `inventory`, `overlay`, `review`
+and `resolutions`. Look up `unit`, `passage`, `successor` or `token` by ID
+or word; `segment`, `residual` and `decision` use one-based sequence keys
+(order by `CAST(key AS INTEGER)`). `exceptions` lists illegible readings
+and unclassified residuals. `history` preserves the correction log verbatim.
+
 ## Browse without loading the book into a prompt
 
 ```sh

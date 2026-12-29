@@ -1,4 +1,5 @@
 mod anchors;
+mod export;
 mod install;
 mod inventory;
 mod navigation;
@@ -34,6 +35,13 @@ struct Source {
 enum Command {
     /// Verify the decision for every visual finding against the original bundle
     Resolve(Edition),
+    /// Validate and atomically create a reviewed SQLite edition at a new path
+    Export {
+        #[command(flatten)]
+        edition: Edition,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Install or repair a verified user-local runtime
     Install(install::Install),
     /// Show invoked and installed versions, paths and receipt
@@ -135,6 +143,9 @@ fn emit(value: &impl serde::Serialize) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Export { edition, output } => {
+            export::export(&output, &edition.source.root, &edition.load()?)
+        }
         Command::Resolve(edition) => {
             let r = edition.load()?;
             emit(&serde_json::json!({
