@@ -201,6 +201,20 @@ completion requires investigation, not another automatic attempt.
 union. Empty results require explicit no-claim reports. A comparison of
 one unit is not a release approval.
 
+`health-brain adjudicate 1892-book.sqlite --ledger DIRECTORY --unit UNIT_ID`
+shows one decision card with highlighted words, surrounding text and the
+effect of each choice. Repeat `--unit` to combine units in risk order. Add
+`--decision file.json` with `card`, `reviewer`, `rationale`, `evidence` (an
+array of citations) and `decision`. Use `{"action":"select","candidate":"ID"}`,
+`{"action":"reject"}`, `{"action":"source_indeterminate"}` or `correct`
+with a `claim` in the proposal format. For a new claim use `--addition`
+instead of `--decision` and the unit ID as `card`.
+
+Corrections and additions stay withheld. Only `--capture CARD_ID` requests
+a single pair of paid blind rereads. If either does not reproduce the
+correction, the remaining choices are rejection or documented source
+uncertainty. A human selection never counts as reader agreement.
+
 ## Browse without loading the book into a prompt
 
 ```sh

@@ -72,6 +72,8 @@ enum Command {
     },
     /// Validate reviewed identity and scope links across edition snapshots
     Identity { input: PathBuf },
+    /// Show the next disputed reading or record one editorial decision
+    Adjudicate(graph::cards::Args),
     /// Capture two independent readings, or compare frozen readings offline
     Readings(graph::readings::Args),
     /// Inspect reading links or table structure in source order
@@ -194,6 +196,7 @@ fn main() -> Result<()> {
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Identity { input } => emit(&graph::identity::inspect(&input)?),
+        Command::Adjudicate(args) => emit(&graph::cards::run(args)?),
         Command::Readings(args) => emit(&graph::readings::run(args)?),
         Command::Reading {
             file,
