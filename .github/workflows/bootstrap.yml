@@ -1,0 +1,42 @@
+name: Signed bootstrap
+
+on:
+  push:
+    branches: ['hb/**']
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-15
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify in disposable home with loopback only
+        shell: sh
+        run: |
+          if [ "$(uname -s)" = Linux ]; then
+            # Only namespace setup is privileged. Drop privileges before
+            # running any repository code, including the test installer.
+            sudo unshare -n sh -ec '
+              ip link set lo up
+              exec runuser -u "$SUDO_USER" -- env PATH="$1" EXPECTED_TARGET="$2" sh tests/bootstrap/run.sh
+            ' sh "$PATH" "$EXPECTED_TARGET"
+          else
+            sh tests/bootstrap/run.sh
+          fi
