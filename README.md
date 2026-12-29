@@ -64,3 +64,9 @@ the installation checks in disposable homes. Linux needs user and network
 namespaces. The test release uses `install [--dry-run] [--cli-only]
 [--bin-dir PATH]`. The default installs the complete signed fixture; tools-only
 mode must be explicit. A regular development build has no release origin.
+
+`--version` identifies the invoked binary. `status` shows what is installed
+and `doctor` checks its integrity offline. Run `update --check` for download
+sizes, then `update` to apply a compatible release. Use `uninstall --dry-run`
+before `uninstall`. Removal keeps books, their inventory and user files;
+resolve any reported conflict in place before reinstalling.

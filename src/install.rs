@@ -1,5 +1,8 @@
+pub mod diagnostics;
 mod release;
 mod transaction;
+pub mod uninstall;
+pub mod update;
 
 use std::{
     env,
@@ -70,6 +73,19 @@ impl Layout {
             layout.destination.display()
         );
         Ok(layout)
+    }
+
+    fn load(&self) -> Result<Plan> {
+        let path = self.state.join("receipt.json");
+        check_parents(&path)?;
+        let receipt: Receipt = read_record(&path)?;
+        let pack = match receipt.mode {
+            Mode::Default => Some(read_record(&self.state.join("pack.json"))?),
+            Mode::CliOnly => None,
+        };
+        let plan = Plan { receipt, pack };
+        plan.validate(self)?;
+        Ok(plan)
     }
 
     fn lock(&self) -> Result<File> {
@@ -212,6 +228,61 @@ enum Item {
 }
 
 impl Plan {
+    // Validate recorded ownership independently of the files' current health.
+    // A moved or damaged file is a conflict, never a new source of path data.
+    fn validate(&self, layout: &Layout) -> Result<()> {
+        let r = &self.receipt;
+        let bin = r
+            .destination
+            .parent()
+            .context("missing destination parent")?;
+        ensure!(
+            bin.is_absolute() && Layout::new(Some(bin.to_owned()))?.destination == r.destination,
+            "invalid recorded bin destination"
+        );
+        let runtime = layout
+            .data
+            .join("runtime")
+            .join(r.version.to_string())
+            .join("health-brain");
+        ensure!(
+            r.schema == 1
+                && r.target == release::target()?
+                && r.cli.version == r.version
+                && r.link_target == runtime
+                && r.cli.path == runtime,
+            "invalid runtime receipt"
+        );
+        let valid = |a: &Asset| {
+            a.length > 0
+                && a.sha256.len() == 64
+                && a.sha256
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+        };
+        ensure!(valid(&r.cli), "invalid recorded runtime digest");
+        ensure!(
+            self.pack.is_some() == (r.mode == Mode::Default),
+            "inconsistent pack mode"
+        );
+        if let Some(pack) = &self.pack {
+            ensure!(pack.schema == 1, "unsupported pack inventory");
+            for (name, a) in [("book", &pack.book), ("query", &pack.query)] {
+                ensure!(
+                    valid(a)
+                        && a.path
+                            == layout
+                                .data
+                                .join("pack")
+                                .join(name)
+                                .join(a.version.to_string()),
+                    "invalid recorded {name} asset"
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn new(layout: &Layout, manifest: Manifest, cli_only: bool) -> Result<Self> {
         let pack = if cli_only {
             None
@@ -358,6 +429,12 @@ pub fn install(args: Install) -> Result<()> {
     } else {
         Some(layout.lock()?)
     };
+    for pending in ["update", "uninstall"] {
+        ensure!(
+            metadata(&layout.state.join(format!("{pending}.json")))?.is_none(),
+            "interrupted {pending}: resume with health-brain {pending}"
+        );
+    }
     let release = Release::open()?;
     let manifest = release.manifest()?;
     manifest.validate(host, args.cli_only)?;

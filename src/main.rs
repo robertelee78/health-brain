@@ -31,6 +31,20 @@ struct Source {
 enum Command {
     /// Install or repair a verified user-local runtime
     Install(install::Install),
+    /// Show invoked and installed versions, paths and receipt
+    Status,
+    /// Check the managed installation without changing it
+    Doctor,
+    /// Check for or apply a compatible signed release
+    Update {
+        #[arg(long)]
+        check: bool,
+    },
+    /// Remove unchanged managed runtime files; keep book data
+    Uninstall {
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Verify and inventory a source bundle, emitting JSON to stdout
     Import(Source),
     /// Apply reviewed subject boundaries without modifying the transcription
@@ -60,6 +74,10 @@ fn emit(value: &impl serde::Serialize) -> Result<()> {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Install(args) => install::install(args),
+        Command::Status => install::diagnostics::status(),
+        Command::Doctor => install::diagnostics::doctor(),
+        Command::Update { check } => install::update::update(check),
+        Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Structure { source, overlay } => {
             let book = inventory::import(&source.root, &source.manifest)?;

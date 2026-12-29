@@ -2,6 +2,7 @@
 # ephemeral origin, then exercise the installed binary without a checkout.
 set -eu
 . tests/bootstrap/release.sh
+repo_root=$PWD
 export CARGO_HOME=$1 CARGO_TARGET_DIR=$2 CARGO_PROFILE_DEV_DEBUG=0
 cargo build --locked --offline --features fixture --quiet
 cp "$CARGO_TARGET_DIR/debug/health-brain" "$binary"

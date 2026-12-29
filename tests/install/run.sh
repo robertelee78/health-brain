@@ -126,3 +126,6 @@ chmod 700 "$(dirname "$link")"
 "$binary" install
 healthy
 echo "install suite passed: $target"
+for command in diagnostics uninstall update; do
+    ( . "$repo_root/tests/install/$command.sh" )
+done

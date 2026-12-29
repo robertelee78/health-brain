@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use tempfile::{Builder, NamedTempFile, TempDir, TempPath};
 
-use super::{Item, Plan, Release, check_parents, metadata, read_record};
+use super::{Item, Layout, Plan, Release, check_parents, metadata, read_record, update::Previous};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
@@ -25,6 +25,8 @@ pub(super) struct Journal {
     phase: Phase,
     plan: Plan,
     entries: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous: Option<Previous>,
 }
 
 // If the process dies between publishing a name and advancing the journal,
@@ -154,7 +156,7 @@ impl Entry {
     }
 }
 
-fn sync(directory: &Path) -> Result<()> {
+pub(super) fn sync(directory: &Path) -> Result<()> {
     File::open(directory)?
         .sync_all()
         .with_context(|| format!("cannot sync {}", directory.display()))
@@ -162,6 +164,16 @@ fn sync(directory: &Path) -> Result<()> {
 
 impl Journal {
     pub fn prepare(plan: Plan, state: &Path, missing: &[Item], release: &Release) -> Result<Self> {
+        Self::stage(plan, state, missing, release, None)
+    }
+
+    pub fn stage(
+        plan: Plan,
+        state: &Path,
+        missing: &[Item],
+        release: &Release,
+        previous: Option<Previous>,
+    ) -> Result<Self> {
         let mut entries = Vec::with_capacity(missing.len());
         let mut dirs = Vec::with_capacity(missing.len());
         for &item in missing {
@@ -175,9 +187,13 @@ impl Journal {
             phase: Phase::Staged,
             plan,
             entries,
+            previous,
         };
+        if journal.previous.is_some() {
+            journal.validate_entries(&journal.plan, state)?;
+        }
         let file = journal.record(state)?;
-        file.persist_noclobber(state.join("journal.json"))?;
+        file.persist_noclobber(journal.path(state))?;
         for dir in dirs {
             let _ = dir.keep();
         }
@@ -185,16 +201,28 @@ impl Journal {
         Ok(journal)
     }
 
+    fn path(&self, state: &Path) -> PathBuf {
+        state.join(if self.previous.is_some() {
+            "update.json"
+        } else {
+            "journal.json"
+        })
+    }
+
     fn record(&self, state: &Path) -> Result<NamedTempFile> {
         let file = NamedTempFile::new_in(state)?;
         serde_json::to_writer(file.as_file(), self)?;
+        ensure!(
+            file.as_file().metadata()?.len() <= 1024 * 1024,
+            "journal too large to recover"
+        );
         file.as_file().sync_all()?;
         Ok(file)
     }
 
     fn check_record(&self, state: &Path) -> Result<()> {
         ensure!(
-            *self == read_record::<Self>(&state.join("journal.json"))?,
+            *self == read_record::<Self>(&self.path(state))?,
             "conflict: journal changed during installation"
         );
         Ok(())
@@ -203,11 +231,31 @@ impl Journal {
     fn advance(&mut self, state: &Path, phase: Phase) -> Result<()> {
         self.check_record(state)?;
         self.phase = phase;
-        self.record(state)?.persist(state.join("journal.json"))?;
+        self.record(state)?.persist(self.path(state))?;
         sync(state)
     }
 
     pub fn validate(&self, expected: &Plan, state: &Path) -> Result<()> {
+        ensure!(self.previous.is_none(), "unexpected update journal");
+        self.validate_entries(expected, state)
+    }
+
+    pub fn validate_update(
+        &self,
+        layout: &Layout,
+        release: &Release,
+        current: &Plan,
+    ) -> Result<()> {
+        let previous = self.previous.as_ref().context("not an update journal")?;
+        let (expected, changes) = previous.resume(layout, release, current)?;
+        ensure!(
+            changes.into_iter().eq(self.entries.iter().map(|e| e.item)),
+            "unexpected update items"
+        );
+        self.validate_entries(&expected, &layout.state)
+    }
+
+    fn validate_entries(&self, expected: &Plan, state: &Path) -> Result<()> {
         ensure!(
             self.schema == 1 && self.plan == *expected && !self.entries.is_empty(),
             "unknown journal or different signed installation"
@@ -231,11 +279,16 @@ impl Journal {
                     expected
                         .check(item, &stage, &meta)
                         .with_context(|| format!("conflict: {}", stage.display()))?;
-                    if active.is_none()
-                        && (self.phase == Phase::Staged
-                            || (self.phase == Phase::Switched && item == Item::Receipt))
+                    if self.phase == Phase::Staged
+                        || (self.phase == Phase::Switched && item == Item::Receipt)
                     {
-                        continue;
+                        if let Some(previous) = self.replacement(item) {
+                            previous.check(state, item)?;
+                            continue;
+                        }
+                        if active.is_none() {
+                            continue;
+                        }
                     }
                 }
                 if let Some(meta) = &active {
@@ -254,11 +307,38 @@ impl Journal {
         Ok(())
     }
 
+    // Versioned files are always NOREPLACE. Only the previously owned
+    // activation records and executable link may be atomically replaced.
+    fn replacement(&self, item: Item) -> Option<&Previous> {
+        match item {
+            Item::Inventory | Item::Link | Item::Receipt => self.previous.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn publish(&self, state: &Path, entry: &Entry) -> Result<()> {
+        let path = self.plan.path(state, entry.item);
+        if let Some(previous) = self.replacement(entry.item) {
+            let staged = entry.staged_path(&path)?;
+            ensure!(
+                entry.check_directory(&staged)?,
+                "missing stage {}",
+                staged.display()
+            );
+            if let Some(meta) = metadata(&staged)? {
+                entry.check_identity(&staged, &meta)?;
+                previous.check(state, entry.item)?;
+                fs::rename(&staged, &path)?;
+            }
+        }
+        entry.publish(&path)
+    }
+
     pub fn commit(mut self, state: &Path) -> Result<()> {
         if self.phase == Phase::Staged {
             for entry in &self.entries {
                 if entry.item != Item::Receipt {
-                    entry.publish(&self.plan.path(state, entry.item))?;
+                    self.publish(state, entry)?;
                 }
             }
             #[cfg(feature = "fixture")]
@@ -267,7 +347,7 @@ impl Journal {
         }
         if self.phase == Phase::Switched {
             if let Some(entry) = self.entries.iter().find(|e| e.item == Item::Receipt) {
-                entry.publish(&self.plan.path(state, Item::Receipt))?;
+                self.publish(state, entry)?;
             }
             #[cfg(feature = "fixture")]
             interrupt("receipt");
@@ -277,13 +357,16 @@ impl Journal {
             entry.clean(&self.plan.path(state, entry.item))?;
         }
         self.check_record(state)?;
-        fs::remove_file(state.join("journal.json"))?;
+        if let Some(previous) = &self.previous {
+            previous.retire_runtime(state, &self.plan)?;
+        }
+        fs::remove_file(self.path(state))?;
         sync(state)
     }
 }
 
 #[cfg(feature = "fixture")]
-fn interrupt(phase: &str) {
+pub(super) fn interrupt(phase: &str) {
     if std::env::var("HB_INSTALL_INTERRUPT").as_deref() == Ok(phase) {
         std::process::exit(86);
     }

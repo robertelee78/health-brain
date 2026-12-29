@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::{TempDir, tempdir};
 
@@ -72,11 +72,19 @@ pub(super) struct Manifest {
 
 impl Manifest {
     pub fn validate(&self, host: &str, cli_only: bool) -> Result<()> {
+        self.validate_update(host, cli_only)?;
+        ensure!(
+            self.version.to_string() == env!("CARGO_PKG_VERSION"),
+            "manifest version mismatch"
+        );
+        Ok(())
+    }
+
+    pub fn validate_update(&self, host: &str, cli_only: bool) -> Result<()> {
         ensure!(self.schema == 1, "unsupported manifest schema");
         ensure!(self.target == host, "manifest target mismatch");
         ensure!(
-            self.version == self.cli.version
-                && self.version.to_string() == env!("CARGO_PKG_VERSION"),
+            self.version == self.cli.version,
             "manifest version mismatch"
         );
         self.cli.check(None, None)?;
@@ -95,6 +103,17 @@ impl Manifest {
             .context("incomplete default pack: expected book and query")
     }
 }
+
+// Preserve the exact signed bytes so a partially activated update can finish
+// even after the release channel has advanced or become unavailable.
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SignedManifest {
+    body: String,
+    signature: String,
+}
+
+const MANIFEST_NAMESPACE: &str = "health-brain-manifest-v1";
 
 // Only the isolated loopback fixture is supported. No environment value is
 // consulted at run time for the origin, signing identity or key.
@@ -135,8 +154,31 @@ impl Release {
     pub fn manifest(&self) -> Result<Manifest> {
         let path = self.scratch.path().join("manifest.json");
         self.fetch("manifest.json", &path, 1024 * 1024)?;
-        self.verify("manifest.json", &path, "health-brain-manifest-v1")?;
+        self.verify("manifest.json", &path, MANIFEST_NAMESPACE)?;
         serde_json::from_slice(&fs::read(path)?).context("invalid signed manifest")
+    }
+
+    pub fn retain_manifest(&self) -> Result<SignedManifest> {
+        Ok(SignedManifest {
+            body: fs::read_to_string(self.scratch.path().join("manifest.json"))?,
+            signature: fs::read_to_string(
+                self.scratch
+                    .path()
+                    .join(format!("{MANIFEST_NAMESPACE}.sig")),
+            )?,
+        })
+    }
+
+    pub fn resume_manifest(&self, signed: &SignedManifest) -> Result<Manifest> {
+        let path = self.scratch.path().join("manifest.json");
+        let signature = self
+            .scratch
+            .path()
+            .join(format!("{MANIFEST_NAMESPACE}.sig"));
+        fs::write(&path, &signed.body)?;
+        fs::write(&signature, &signed.signature)?;
+        self.verify_local("manifest.json", &path, MANIFEST_NAMESPACE, &signature)?;
+        serde_json::from_str(&signed.body).context("invalid retained manifest")
     }
 
     pub fn binary(&self, host: &str, path: &Path, length: u64) -> Result<()> {
@@ -172,6 +214,16 @@ impl Release {
     fn verify(&self, asset: &str, path: &Path, namespace: &str) -> Result<()> {
         let signature = self.scratch.path().join(format!("{namespace}.sig"));
         self.fetch(&format!("{asset}.sig"), &signature, 16384)?;
+        self.verify_local(asset, path, namespace, &signature)
+    }
+
+    fn verify_local(
+        &self,
+        asset: &str,
+        path: &Path,
+        namespace: &str,
+        signature: &Path,
+    ) -> Result<()> {
         let status = Command::new("ssh-keygen")
             .args(["-q", "-Y", "verify", "-I", "release", "-n", namespace, "-f"])
             .arg(self.scratch.path().join("signers"))
