@@ -15,7 +15,12 @@ macro_rules! vocabulary {
 }
 vocabulary!(Relation: Sign, Examines, Finding, Interpretation, Resembles, Favors, WeighsAgainst,
     Stage, Duration, Progression, Recovery, Recurrence, AttributedCause, Exposure, RiskFactor,
-    Complication, Outcome, WarningSign, Before, After, ConcurrentWith);
+    Complication, Outcome, WarningSign, Before, After, ConcurrentWith,
+    TreatsCondition, RelievesSymptom, PreventsComplication, SupportsRecovery, GeneralCare,
+    Rest, Diet, Nursing, Hygiene, Procedure, EnvironmentalChange,
+    Formulation, FormulationVariant, Ingredient, PreparationStep, Administration,
+    StopWhen, ChangeWhen, AdverseEffect, Caution, Contraindication, Combine, AvoidCombination,
+    Prefer, Substitute, AfterFailure, ExpectedBenefit, ReportedResult);
 vocabulary!(Target: Subject, Relation, Object, Claim);
 vocabulary!(Polarity: Positive, Negative);
 vocabulary!(Frequency: Always, Usual, Frequent, Sometimes, Rare, Never);
@@ -56,6 +61,12 @@ enum Detail {
     Duration,
     Alternative,
     InheritedScope,
+    // These values consist solely of the recorded wording, never a converted dose.
+    Quantity,
+    Measure,
+    Route,
+    Schedule,
+    AppliesTo(String),
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +197,51 @@ impl Bound {
 }
 
 impl Claim {
+    // A typed link to a particular assertion, not to every use of a shared ingredient.
+    fn check_targets(&self, claims: &BTreeMap<String, Claim>) -> Result<()> {
+        for q in &self.qualifiers {
+            if let Detail::AppliesTo(key) = &q.detail {
+                let Some(parent) = claims.get(key) else {
+                    anyhow::bail!("missing scope target: {key}")
+                };
+                ensure!(
+                    q.evidence.iter().any(|e| parent
+                        .subject
+                        .iter()
+                        .chain(&parent.object)
+                        .chain(&parent.predicate)
+                        .any(|p| e.unit == p.unit
+                            && e.span.scan == p.span.scan
+                            && e.span.start < p.span.end
+                            && p.span.start < e.span.end)),
+                    "scope link must cite its target"
+                );
+                ensure!(
+                    matches!(
+                        parent.relation,
+                        Relation::Formulation
+                            | Relation::FormulationVariant
+                            | Relation::PreparationStep
+                            | Relation::Administration
+                            | Relation::TreatsCondition
+                            | Relation::RelievesSymptom
+                            | Relation::PreventsComplication
+                            | Relation::SupportsRecovery
+                            | Relation::GeneralCare
+                            | Relation::Rest
+                            | Relation::Diet
+                            | Relation::Nursing
+                            | Relation::Hygiene
+                            | Relation::Procedure
+                            | Relation::EnvironmentalChange
+                    ),
+                    "scope must name a specific care claim, step or formulation"
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn validate(&self, source: &Source) -> Result<String> {
         source.verify(&self.subject)?;
         source.verify(&self.predicate)?;
@@ -257,6 +313,9 @@ pub(crate) fn inspect(source: &Source, path: &Path) -> Result<Proposals> {
             Err(e) => return Err(e.into()),
         };
         out.claims.insert(claim.validate(source)?, claim);
+    }
+    for c in out.claims.values() {
+        c.check_targets(&out.claims)?;
     }
     for p in batch.patterns {
         out.patterns.insert(p.validate(source, &out.claims)?, p);

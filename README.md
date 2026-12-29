@@ -166,6 +166,16 @@ Use the returned claim IDs as `members` of an explicit `combination` or
 `order` evidence (empty for combinations) alongside the original claims.
 A partial list of signs is not evidence of an ordered pattern.
 
+Care proposals distinguish `treats_condition`, `relieves_symptom`,
+`prevents_complication` and `supports_recovery` from `general_care`.
+Cite `quantity`, `measure`, `route` and `schedule` exactly as printed.
+For a `stop_when` or other restriction, use an `applies_to` detail
+whose value is the ID of the specific care claim, preparation step or
+formulation in the same batch. Cite the target and the connection. An
+ingredient alone is not a scope target.
+Use `expected_benefit` for predictions and `reported_result` with cited
+attribution for observations. These are historical assertions, not instructions.
+
 ## Browse without loading the book into a prompt
 
 ```sh
