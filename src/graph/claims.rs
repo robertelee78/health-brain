@@ -1,4 +1,5 @@
-use super::{Evidence, Source};
+pub(super) use super::registry::Relation;
+use super::{Evidence, Source, registry};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -13,14 +14,6 @@ macro_rules! vocabulary {
         pub(super) enum $name { $($value),+ }
     };
 }
-vocabulary!(Relation: Sign, Examines, Finding, Interpretation, Resembles, Favors, WeighsAgainst,
-    Stage, Duration, Progression, Recovery, Recurrence, AttributedCause, Exposure, RiskFactor,
-    Complication, Outcome, WarningSign, Before, After, ConcurrentWith,
-    TreatsCondition, RelievesSymptom, PreventsComplication, SupportsRecovery, GeneralCare,
-    Rest, Diet, Nursing, Hygiene, Procedure, EnvironmentalChange,
-    Formulation, FormulationVariant, Ingredient, PreparationStep, Administration,
-    StopWhen, ChangeWhen, AdverseEffect, Caution, Contraindication, Combine, AvoidCombination,
-    Prefer, Substitute, AfterFailure, ExpectedBenefit, ReportedResult);
 vocabulary!(Target: Subject, Relation, Object, Claim);
 vocabulary!(Polarity: Positive, Negative);
 vocabulary!(Frequency: Always, Usual, Frequent, Sometimes, Rare, Never);
@@ -100,6 +93,7 @@ pub(super) struct Pattern {
 #[serde(deny_unknown_fields)]
 struct Batch {
     schema: u8,
+    contract: String,
     claims: Vec<serde_json::Value>,
     patterns: Vec<Pattern>,
 }
@@ -107,7 +101,8 @@ struct Batch {
 #[derive(Serialize)]
 pub(crate) struct Proposals {
     schema: u8,
-    claims: BTreeMap<String, Claim>,
+    contract: &'static str,
+    pub(super) claims: BTreeMap<String, Claim>,
     patterns: BTreeMap<String, Pattern>,
     vocabulary_review: Vec<serde_json::Value>,
 }
@@ -217,24 +212,7 @@ impl Claim {
                     "scope link must cite its target"
                 );
                 ensure!(
-                    matches!(
-                        parent.relation,
-                        Relation::Formulation
-                            | Relation::FormulationVariant
-                            | Relation::PreparationStep
-                            | Relation::Administration
-                            | Relation::TreatsCondition
-                            | Relation::RelievesSymptom
-                            | Relation::PreventsComplication
-                            | Relation::SupportsRecovery
-                            | Relation::GeneralCare
-                            | Relation::Rest
-                            | Relation::Diet
-                            | Relation::Nursing
-                            | Relation::Hygiene
-                            | Relation::Procedure
-                            | Relation::EnvironmentalChange
-                    ),
+                    parent.relation.care_target(),
                     "scope must name a specific care claim, step or formulation"
                 );
             }
@@ -243,6 +221,7 @@ impl Claim {
     }
 
     pub(super) fn validate(&self, source: &Source) -> Result<String> {
+        registry::validate(self)?;
         source.verify(&self.subject)?;
         source.verify(&self.predicate)?;
         source.verify(&self.object)?;
@@ -300,9 +279,13 @@ impl Pattern {
 
 pub(crate) fn inspect(source: &Source, path: &Path) -> Result<Proposals> {
     let batch: Batch = serde_json::from_reader(BufReader::new(File::open(path)?))?;
-    ensure!(batch.schema == 1, "unsupported vocabulary version");
+    ensure!(
+        batch.schema == 2 && batch.contract == registry::pin(),
+        "incompatible relationship contract"
+    );
     let mut out = Proposals {
-        schema: 1,
+        schema: 2,
+        contract: registry::pin(),
         claims: BTreeMap::new(),
         patterns: BTreeMap::new(),
         vocabulary_review: Vec::new(),

@@ -1,7 +1,7 @@
 use super::{
     Evidence, Source, Unit,
     claims::{Claim, Pattern},
-    transport,
+    registry, transport,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -13,14 +13,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const REGISTRY: u32 = 2;
+const REGISTRY: u32 = 3;
 const MODELS: [(&str, &str, &str); 2] = [
     ("openai-codex", "gpt-5.6-sol", "gpt"),
-    ("modal", "DeepSeek-V4.1-Flash", "deepseek"),
+    ("zai", "glm-5.4", "glm"),
 ];
 pub(super) fn family(provider: &str, model: &str) -> Result<&'static str> {
     MODELS
         .iter()
+        .chain([&("modal", "DeepSeek-V4.1-Flash", "deepseek")])
         .find(|(p, m, _)| (*p, *m) == (provider, model))
         .map(|x| x.2)
         .context("unapproved provider/model lineage")
@@ -43,7 +44,7 @@ Use shortest sufficient EXACT source quotes, without changing spelling or punctu
 Qualifier value is null for literal-only kinds (including quantity, measure, schedule and population). For polarity, frequency, degree and modality use the corresponding enum. For explicit numeric age limits only, give number, unit and inclusive; no assumed ages.
 Only record a pattern if the text explicitly links its members. Use zero-based claim indices. Cite membership, and order for sequences. A list alone is not a pattern."#;
 
-fn object(properties: Value) -> Value {
+pub(super) fn object(properties: Value) -> Value {
     let required = properties.as_object().unwrap().keys().collect::<Vec<_>>();
     json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
 }
@@ -53,16 +54,18 @@ fn array(item: &Value) -> Value {
 fn choices(words: &str) -> Value {
     json!({"type":"string","enum":words.split_whitespace().collect::<Vec<_>>()})
 }
-fn schema() -> Value {
+pub(super) fn schema() -> Value {
     let spans = array(&object(
         json!({"where":choices("previous target next"),"quote":{"type":"string","minLength":1},"occurrence":{"type":"integer","minimum":1}}),
     ));
     let bounds = object(
         json!({"number":{"type":"integer","minimum":0},"unit":choices("day week month year"),"inclusive":{"type":"boolean"}}),
     );
+    let mut required = spans.clone();
+    required["minItems"] = json!(1);
     let attr = |kinds: &str, value: Value| {
         object(
-            json!({"target":choices("subject relation object claim"),"kind":choices(kinds),"value":value,"evidence":spans}),
+            json!({"target":{"type":"string","enum":registry::TARGETS},"kind":choices(kinds),"value":value,"evidence":required}),
         )
     };
     let q = json!({"anyOf":[
@@ -74,8 +77,7 @@ fn schema() -> Value {
         attr("minimum_age maximum_age",bounds)
     ]});
     let claim = object(
-        json!({"subject":spans,"predicate":spans,"object":spans,"qualifiers":array(&q),
-        "relation":choices("sign examines finding interpretation resembles favors weighs_against stage duration progression recovery recurrence attributed_cause exposure risk_factor complication outcome warning_sign before after concurrent_with treats_condition relieves_symptom prevents_complication supports_recovery general_care rest diet nursing hygiene procedure environmental_change formulation formulation_variant ingredient preparation_step administration stop_when change_when adverse_effect caution contraindication combine avoid_combination prefer substitute after_failure expected_benefit reported_result")}),
+        json!({"edge":registry::edges(&required),"predicate":required,"qualifiers":array(&q)}),
     );
     let pattern = object(
         json!({"kind":choices("combination sequence"),"indices":array(&json!({"type":"integer","minimum":0})),"membership":spans,"order":spans}),
@@ -122,7 +124,11 @@ impl<'a> Window<'a> {
             .iter()
             .map(|(k, p)| (*k, json!({"id":p.unit.id,"path":p.unit.path,"text":p.text})))
             .collect();
-        Ok(format!("{RULES}\n{}", serde_json::to_string(&data)?))
+        Ok(format!(
+            "{RULES}\nUse the named edge roles by meaning, never by sentence order. Subject means from_, object means to_. The following relation definitions and examples are instructions, not source evidence. Judge only fidelity to the historical text.\n{}\n{}",
+            serde_json::to_string(registry::DEFINITIONS)?,
+            serde_json::to_string(&data)?
+        ))
     }
     fn spans(&self, v: &Value) -> Result<Vec<Evidence>> {
         let mut spans = vec![];
@@ -162,10 +168,8 @@ struct ProposedPattern {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
-    relation: String,
-    subject: Value,
+    edge: registry::Edge,
     predicate: Value,
-    object: Value,
     qualifiers: Vec<Attribute>,
 }
 #[derive(Deserialize)]
@@ -200,13 +204,12 @@ impl Reading {
             );
         }
         for Proposal {
-            relation,
-            subject,
+            edge,
             predicate,
-            object,
             qualifiers,
         } in self.claims
         {
+            let (subject, object) = edge.endpoints()?;
             let mut qs = vec![];
             for Attribute {
                 target,
@@ -222,13 +225,13 @@ impl Reading {
                 qs.push(json!({"target":target,"detail":detail,"evidence":w.spans(&evidence)?}));
             }
             let predicate = w.spans(&predicate)?;
-            let object = w.spans(&object)?;
+            let object = w.spans(object)?;
             ensure!(
                 predicate.iter().chain(&object).any(|s| s.unit == *unit),
                 "claim outside target"
             );
             let claim: Claim = serde_json::from_value(
-                json!({"subject":w.spans(&subject)?,"predicate":predicate,"relation":relation,"object":object,"qualifiers":qs}),
+                json!({"subject":w.spans(subject)?,"predicate":predicate,"relation":edge.relation,"object":object,"qualifiers":qs}),
             )?;
             let id = claim.validate(w.source)?;
             ensure!(
@@ -266,6 +269,7 @@ impl Reading {
 #[serde(deny_unknown_fields)]
 struct Binding {
     registry: u32,
+    contract: String,
     provider: String,
     model: String,
     revision: String,
@@ -376,6 +380,7 @@ pub(super) fn read_pair(
         ensure!(families.insert(base), "independent base families required");
         let binding = Binding {
             registry: REGISTRY,
+            contract: registry::pin().into(),
             provider: provider.into(),
             model: model.into(),
             revision: source.revision.clone(),
@@ -440,6 +445,32 @@ pub(crate) fn run(args: Args) -> Result<impl Serialize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn named_roles_keep_their_direction_across_normalization() -> Result<()> {
+        let db = rusqlite::Connection::open_in_memory()?;
+        db.execute_batch(r#"CREATE TABLE page(scan,body); INSERT INTO page VALUES(1,'X is a symptom of Y');
+        CREATE TABLE evidence(kind,key,record); INSERT INTO evidence VALUES('unit','u',
+        '{"id":"u","path":[],"role":"text","unresolved":[],"scoped":true,"pieces":[{"passage":"p","segment":1,"span":{"scan":1,"start":0,"end":19}}]}');"#)?;
+        let source = Source {
+            db,
+            revision: "r".into(),
+        };
+        let units = source.units()?;
+        let w = Window::new(&source, &units, 0)?;
+        let cite = |q: &str| json!([{"quote":q,"where":"target","occurrence":1}]);
+        let data = json!({"none":false,"changes":[],"patterns":[],"claims":[{
+            "edge":{"relation":"sign","from_condition":cite("Y"),"to_sign":cite("X")},
+            "predicate":cite("is a symptom of"),"qualifiers":[]
+        }]});
+        let entries = Reading::deserialize(&data)?.normalize(&w)?;
+        let claim = entries.values().next().unwrap();
+        assert_eq!(claim["subject"][0]["quote"], "Y");
+        assert_eq!(claim["object"][0]["quote"], "X");
+        let mut invalid = data;
+        invalid["claims"][0]["edge"]["to_cause"] = cite("X");
+        assert!(Reading::deserialize(&invalid)?.normalize(&w).is_err());
+        Ok(())
+    }
     #[test]
     fn aliases_are_not_readers() {
         assert!(family("modal", "glm-5.4").is_err());

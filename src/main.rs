@@ -83,6 +83,8 @@ enum Command {
         #[arg(long, requires = "tables")]
         reviews: Option<PathBuf>,
     },
+    /// Export or check the compiled relationship contract and inspect typed proposals
+    Registry(graph::registry::Args),
     /// Validate source-anchored observation proposals, not editorial approval
     Claims { file: PathBuf, input: PathBuf },
     /// Inspect or verify ordered source evidence in a reviewed edition
@@ -195,6 +197,7 @@ fn main() -> Result<()> {
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Identity { input } => emit(&graph::identity::inspect(&input)?),
         Command::Readings(args) => emit(&graph::readings::run(args)?),
+        Command::Registry(args) => emit(&graph::registry::run(args)?),
         Command::Reading {
             file,
             tables,

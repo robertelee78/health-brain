@@ -153,8 +153,16 @@ links with `cell` and `support` citations, `reviewer`, `role` (`population`,
 A neighboring paragraph is not automatically a
 continuation. Do not use unresolved references as verified targets.
 
+`health-brain registry > contract.json` exports the closed vocabulary, role
+definitions, reader grammar, evidence constraints and query templates.
+`health-brain registry --verify contract.json` rejects any incompatible contract.
 `health-brain claims 1892-book.sqlite proposals.json` checks proposals, not
-their editorial acceptance. Supply `{"schema":1,"claims":[],"patterns":[]}`.
+their editorial acceptance. Supply schema 2 and the `digest` from that export
+as `contract`, alongside `claims` and `patterns` arrays. Do not relabel older
+batches without reviewing their roles and evidence against the new contract.
+To inspect a named role, run `health-brain registry --source 1892-book.sqlite
+--claims proposals.json --relation sign --role to_sign --unit UNIT_ID`.
+The filter returns proposals in their asserted direction, not verified facts.
 Each claim needs `subject`, `predicate` and `object` arrays of source citations,
 a `relation` such as `sign`, and a `qualifiers` array. A qualifier has a
 `target` (`claim`, `subject`, `relation` or `object`), `evidence` citations
@@ -191,7 +199,7 @@ when changing snapshots: traversal depends on both endpoints being mounted.
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
 compares frozen readings offline. Only `--capture` sends the unit and its
 neighbors to the configured OMP providers (`openai-codex/gpt-5.6-sol` and
-`modal/DeepSeek-V4.1-Flash`). It can incur provider charges. Neither sees
+`zai/glm-5.4`). It can incur provider charges. Neither sees
 the other's answer. OMP requires a strict structured yield. Rust checks
 the actual provider, source quotes and qualified claims; a schema alone
 doesn't establish agreement. Keep the ledger: a started request without a valid
