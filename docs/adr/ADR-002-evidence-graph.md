@@ -92,6 +92,67 @@ Deliver an inspectable graph export, coverage ledger and validator. Reject dangl
 | Rebuild | Shuffle input order and disable inference: canonical output and IDs stay identical. Change a header: only dependent claims and links require renewed review. |
 | Hint coverage | Reconcile every hint. A passage-level croup hint cannot rank a specific variant after a split without supporting review. |
 
+## Extraction contract and evaluation
+
+Vince’s ontology-first handoff (`docs/vinces_feedback.txt`, background material) informs this decision. The whole-book review and publication gates above remain in force. Diagnostics can identify errors but cannot authorize a claim.
+
+**Judge fidelity to the source, not medical correctness.** Readers, reviewers and benchmark scorers ask whether the cited edition makes the assertion, in whose voice, with what scope and degree of certainty. A faithfully captured historical claim passes even if modern medicine disputes it. A medically plausible correction, added warning or inferred explanation absent from the source fails as an extraction. Preserve the authors’ own cautions, disagreements and uncertainty. Modern disagreement is not source ambiguity.
+
+### One contract for readers, validators and queries
+
+Keep the edition text and reviewed typed records authoritative. Derive graph indexes, routing views and any frontmatter from them. A single versioned Rust registry defines each allowed relation, its meaning, named endpoint roles and direction, required evidence, permitted qualifiers and targets, a positive example and a near miss. Generate the reader grammar, validation rules, export constraints and parameterized query templates from that registry. Reject incomplete definitions and incompatible versions. Pin its digest in the review and package manifests; invalidate affected readings, indexes and tests when meanings change.
+
+Start with these boundaries. They illustrate the contract, not a replacement for the other relationship families above.
+
+| Relation | Roles in stored order | Evidence required and boundary |
+|---|---|---|
+| `sign` | condition → manifestation | The author describes a feature of that condition. “X is a symptom of Y” yields Y → X. A mistaken identification is not a sign. |
+| `attributed_cause` | condition → origin | The author attributes the condition to this origin. An exposure or increased risk alone is insufficient. |
+| `outcome` | process → result | The author states a consequence. Mere sequence is insufficient; do not generally invert outcomes into causes. |
+| `treats_condition` | intervention → condition | The stated purpose is care of the condition. This does not imply relief of each sign. |
+| `relieves_symptom` | intervention → manifestation | The author names the symptom as the target. A remedy under the illness heading alone is insufficient. |
+| `contraindication` | intervention → restriction | The author rules out use in a specified context. A caution alone is not a prohibition. Retain exceptions with the restriction. |
+
+Readers fill named roles with ordered source anchors. Rust derives the arrow from the relation, never from sentence order, A/B labels or the direction of a search. Reject missing, duplicated or incompatible roles. A structurally valid assignment still needs evidence of meaning.
+
+**Separate identity, subtype and role.** A mention is an occurrence in the book. A reviewed identity link connects equivalent meanings. A narrower type can have multiple parents, but subtype links must be acyclic: a thigh fracture is a fracture, not conversely. Broader searches may include narrower results without copying any claim between them. A role belongs to a particular assertion. A search for “fever” groups signs, fever as a subject of care and named illnesses separately. An evidenced link to another mention of cough helps navigation; it does not turn cough relief into treatment of the underlying illness. Modern codes, if used, are versioned, license-checked discovery aids, not proof of historical identity.
+
+### Prevent unsupported qualifiers
+
+Require the reader to cite **what the modifier applies to** and **what it says**. Verify the exact occurrence and its governing predicate, endpoint or inherited scope. Only evidence of how often the link holds can set its frequency. “Each variety” quantifies a class; “all the symptoms” quantifies a list. Make “characteristic” a separately searchable description of the sign as the author presents it. Cite the wording; do not infer frequency or modern diagnostic value. In contrast, preserve “usually absent” as both frequency and negation.
+
+Rust checks the cited wording against a versioned set of supported constructions. A marked frequency without a matching cue, or a recognized cue omitted from the relevant assertion, blocks automatic verification even if both readers agree. Do not silently strip a qualifier or substitute a default. Ambiguous attachment, unfamiliar wording and scope crossing a heading or page require the governing evidence or a review card. A match proves the cue exists, not that it applies.
+
+### Deterministic checks and escalation
+
+1. Resolve structure, continuation, explicit references and exact lexical anchors in Rust. Keep ambiguous matches as candidates. Check revision, range, quote, role compatibility, modifier support and conflicting records before export and again at load. Record method, ruleset, evidence and disposition. No lexical hit, confidence score or vector neighbor establishes a medical claim.
+2. Keep both independent readings blind to candidate lists. Compare them against the deterministic checks as well as each other. Send failed checks, disagreements, unresolved references and suspected omissions to the appropriate review path above. A malformed or missing response is an incomplete reading, never an abstention.
+3. Record `none` with its unit and reason. Only two completed readings agreeing on **no relevant assertion**, with no outstanding flags, can close an ordinary empty unit automatically. Insufficient evidence or ambiguous meaning requires review; unresolved source uncertainty can ship only with a recorded indeterminate decision and no disputed edge. A missing label blocks release even when both readers report it. Resolve the vocabulary gap and reprocess the affected material before closing it. Count a valid but wrong label separately. Neither `other` nor `unknown` is a publishable relation.
+4. After measuring the closed vocabulary, quarantine proposed additions with a definition, placement, nearest existing label, counterexample and cited need. Require human approval, a version change and fresh evaluation. Never let a reader edit the registry. Add depth only for demonstrated recurring gaps or a required query.
+
+Pilot selective escalation **in parallel**, not as a publication shortcut. Every pilot unit first goes through versioned Rust rules using structure, reviewed aliases, exact lexical matches and explicit relationship constructions. Record the rule versions, candidate anchors and decision per unit. Escalate ambiguous matches, uncovered text, unsupported constructions and failed checks to independent reading. For example, a name with two plausible referents cannot produce an identity edge. “Not escalated” means the rules proposed a complete reading or an empty unit, never that text was skipped.
+
+Freeze those decisions before revealing full-review results or independent annotations. Audit both proposed claims and empty units. A missed claim, unsupported assertion, wrong role or missing qualifier in the non-escalated set fails the pilot, even if the two readers made the same mistake. Report coverage, escalation rate, review effort, latency and cost; escalating everything demonstrates no saving. Passing only warrants a larger trial. A failed pilot rules out the shortcut, not a fully reviewed edition. Replacing dual review requires a separate owner-approved decision.
+
+### Acceptance experiment
+
+Start with 5–15 pages chosen to cover the full question: symptoms, possible explanations given by the authors, remedies and restrictions. Follow whole sections, lists, tables, warnings and continuations across page boundaries. Include both a table and a page-spanning qualification. Separate development and held-out material by complete context, not page number.
+
+Freeze the section inventory and scoring rules first. Independent reviewers draft and cross-check the reference claims, role spans, qualifiers, explicit negatives and gaps against the book. Before freezing the reference, bring every dispute and a sample of agreements, including decisions that a passage contains no claim, to the owner for review. Keep the reference and pilot decisions sealed from each other and from the readers. Record the decisions before showing any benchmark output. Supply no preselected endpoints or cues in the end-to-end run. Compare both readings against the frozen reference to detect claims both missed.
+
+Report exact claim precision and recall per relation, confusion pairs, direction errors, qualifier errors, reasons for `none`, missing responses and vocabulary gaps. Count a wrong qualifier as a failed claim; component scores locate the repair, never confer admission. Count repeated endpoint orders as one passage. For each recurring failure, repair the definition, grammar, evidence rule or context selection, retain a regression case and repeat on fresh sections. Do not tune on the held-out results and then call the same sections unseen.
+
+Add these checks to the fixtures above:
+
+- “X is a symptom of Y” and “Y presents with X” must both yield Y → X with the correct occurrence cited for each role. Swap the supplied labels, not the evidence. Reject the inverse even if the quotes are valid.
+- “A characteristic sign” cannot supply `usual`; “each variety” cannot supply `always`. Missing “usually” in “usually absent” fails the pilot. A shared omission must surface against the independent reference.
+- Reject subtype cycles. A heading alone establishes neither treatment nor relief. For cough, return directly supported relief separately from care of associated illnesses, with citations and restrictions intact.
+- A search for characteristic signs finds the cited description. A filter for usual frequency does not match that wording alone.
+- Pair a faithful transcription of a disputed historical assertion with a modernized paraphrase that changes its meaning. Accept only the faithful account. Apply the same rule when drafting the reference answers.
+- An unresolved vocabulary gap blocks release even if both readers agree. For reviewed source ambiguity, ordinary search shows an uncertainty notice with an action to reveal the quotation, citation and reason. Only expansion returns the uncertain passage. Never use it as a verified link or hide a required warning on a verified claim.
+
+Keep semantic routing and ranking downstream of the verified graph; they cannot repair or approve an edge.
+
 ## Consequences
 
 This favors a fully reviewed edition over early release of a partially processed book. Review effort grows with the size of each source and the disagreement rate. A graph engine does not establish meaning. [ADR-003](ADR-003-rvf-packages.md) specifies persistence.
