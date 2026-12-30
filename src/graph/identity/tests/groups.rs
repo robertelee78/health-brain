@@ -74,6 +74,38 @@ impl<'a> Fixture<'a> {
 }
 
 #[test]
+fn reviewed_care_has_a_direction_and_must_preserve_modality() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "Steam may relieve cough. Croup is treated by Rest.",
+    )?;
+    f.review("Steam", "relieves_symptom", "relieve", "cough", json!([]))?;
+    assert!(f.mount().unwrap_err().to_string().contains("Possible"));
+    f.input["editions"][0]["reviews"][0]["claim"]["qualifiers"] = json!([{
+        "target":"relation","detail":{"kind":"modality","value":"possible"},"evidence":[f.cite("may")]}]);
+    f.review(
+        "Rest",
+        "treats_condition",
+        "is treated by",
+        "Croup",
+        json!([]),
+    )?;
+    f.mount()?;
+    f.review("cough", "relieves_symptom", "relieve", "Steam", json!([]))?;
+    assert!(f.mount().unwrap_err().to_string().contains("care roles"));
+    f.input["editions"][0]["reviews"][0]["claim"]["object"][0]["quote"] =
+        json!("modern replacement");
+    assert!(
+        f.mount()
+            .unwrap_err()
+            .to_string()
+            .contains("quotation differs")
+    );
+    Ok(())
+}
+
+#[test]
 fn reviewed_import_rechecks_wording_and_direction() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut f = Fixture::new(dir.path(), "X is a symptom of Y. Treatment: Syrup.")?;
@@ -151,7 +183,9 @@ fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<
         "qualifiers":[{"target":"claim","detail":{"kind":"polarity","value":"negative"},"evidence":[f.cite("lacks")]}]}))?;
     f.add(json!({"subject":[f.cite("Steam")],"relation":"treats_condition","predicate":[f.cite("treats")],
         "object":[f.at("Cold", f.text.rfind("Cold").unwrap())],"qualifiers":[]}))?;
-    f.review("Rest", "treats_condition", "treats", "Ague", json!([]))?;
+    f.add(json!({"subject":[f.cite("Rest")],"relation":"treats_condition",
+        "predicate":[f.at("treats",f.text.rfind("treats").unwrap())],
+        "object":[f.at("Ague",f.text.rfind("Ague").unwrap())],"qualifiers":[]}))?;
     f.mount()?;
     let groups = &f.lookup("cough")?["groups"];
     assert_eq!(groups["signs"].as_array().unwrap().len(), 2);
@@ -174,9 +208,11 @@ fn grouped_roles_preserve_direction_citations_restrictions_and_hidden_uncertaint
     )?;
     let sign = f.review("Croup", "sign", "shows", "tussis", json!([]))?;
     let fever = f.review("Croup", "sign", "shows", "fever", json!([]))?;
-    let named = f.add(json!({"subject":[f.cite("Scarlet fever")],"relation":"sign",
+    let named = f.add(
+        json!({"subject":[f.cite("Scarlet fever")],"relation":"sign",
         "predicate":[f.at("shows", f.text.rfind("shows").unwrap())],
-        "object":[f.cite("rash")],"qualifiers":[]}))?;
+        "object":[f.cite("rash")],"qualifiers":[]}),
+    )?;
     let diet = f.add(json!({"subject":[f.at("fever", f.text.rfind("fever").unwrap())],
         "relation":"diet","predicate":[f.cite("prescribe")],"object":[f.cite("water")],"qualifiers":[]}))?;
     let treats = f.review("Steam", "treats_condition", "treats", "Croup", json!([]))?;

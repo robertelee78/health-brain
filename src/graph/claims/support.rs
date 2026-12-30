@@ -98,6 +98,21 @@ impl Claim {
                 );
             }
         }
+        let phrase: String = text.chars().skip(left).take(right - left).collect();
+        let lower = phrase.to_ascii_lowercase();
+        ensure!(
+            ![
+                "n't",
+                "n’t",
+                "cannot",
+                "with the exception of",
+                "neither ",
+                "nor "
+            ]
+            .iter()
+            .any(|cue| lower.contains(cue)),
+            "unresolved negation or exception requires scope review"
+        );
         let predicate = p.quote.to_ascii_lowercase();
         let words: Vec<_> = predicate
             .split(|c: char| !c.is_alphabetic())
@@ -142,6 +157,26 @@ impl Claim {
                             | "administer"
                     )),
                 "a heading alone cannot establish treatment or relief"
+            );
+            let passive = words.ends_with(&["by"])
+                && words.iter().any(|w| matches!(*w, "treated" | "relieved"));
+            let (first, second) = if passive {
+                (&self.object, &self.subject)
+            } else {
+                (&self.subject, &self.object)
+            };
+            ensure!(
+                first
+                    .iter()
+                    .all(|e| (local(e) && e.span.end <= p.span.start)
+                        || inherited.is_some_and(|q| q
+                            .evidence
+                            .iter()
+                            .any(|x| covers(x, &e.unit, e.span))))
+                    && second
+                        .iter()
+                        .all(|e| local(e) && e.span.start >= p.span.end),
+                "reversed or ambiguous care roles"
             );
         }
         if words.windows(2).any(|w| {
@@ -229,8 +264,6 @@ impl Claim {
             }
         }
         // A matching token elsewhere in the article is not the governing occurrence.
-        let phrase: String = text.chars().skip(left).take(right - left).collect();
-        let lower = phrase.to_ascii_lowercase();
         let boundaries: Vec<_> = [", except", ", whatever ", ", and ", ", but "]
             .iter()
             .flat_map(|pattern| {

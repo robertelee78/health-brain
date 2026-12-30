@@ -84,6 +84,25 @@ fn mirrored_syntax_has_one_direction_even_on_agreement() -> Result<()> {
     Ok(())
 }
 #[test]
+fn ambiguous_negation_cannot_be_silently_dropped() -> Result<()> {
+    for phrase in ["isn't", "isn’t", "cannot be"] {
+        assert!(!passed(pair(
+            &format!("X {phrase} a symptom of Y"),
+            "a symptom of",
+            json!([]),
+            false
+        )?));
+    }
+    assert!(!passed(pair(
+        "Y presents with X with the exception of infants",
+        "presents with",
+        json!([]),
+        false
+    )?));
+    Ok(())
+}
+
+#[test]
 fn characteristic_and_class_are_not_frequency() -> Result<()> {
     let t = "X is a characteristic sign of Y";
     let p = "is a characteristic sign of";
