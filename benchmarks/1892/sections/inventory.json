@@ -1,0 +1,1141 @@
+{
+  "book_sha256": "7f403803c114d3206af7ab254a21fa0686773839c02510ff4c45db02fa2b2d16",
+  "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+  "selection_sha256": "b87d591190d8d39e1b8b219780c4c1d71dc6479829162e30b1e0326f710fd79a",
+  "scoring_sha256": "2fb83df701e01341a5ee25f0b31af2a46c3aa899c703342a8f9bf7a1608bcd8b",
+  "excluded_articles": [
+    [
+      "Addenda: Further Diseases and Treatments",
+      "Hay Fever"
+    ],
+    [
+      "Addenda: Further Diseases and Treatments",
+      "Piles or Hemorrhoids"
+    ],
+    [
+      "Administration of Medicines",
+      "List of Medicines and Doses for Adults"
+    ],
+    [
+      "Bandaging",
+      "Bandages For The Head"
+    ],
+    [
+      "Bandaging",
+      "Simple Circular Bandage Of The Head"
+    ],
+    [
+      "Bandaging",
+      "Sling For The Lower Extremity"
+    ],
+    [
+      "Constitutional Diseases",
+      "Cholera"
+    ],
+    [
+      "Constitutional Diseases",
+      "Diphtheria"
+    ],
+    [
+      "Constitutional Diseases",
+      "Eruptive Fevers"
+    ],
+    [
+      "Constitutional Diseases",
+      "Gout"
+    ],
+    [
+      "Constitutional Diseases",
+      "Roseola"
+    ],
+    [
+      "Constitutional Diseases",
+      "Scarlatina Maligna, or Malignant Scarlet Fever"
+    ],
+    [
+      "Constitutional Diseases",
+      "Scarlet Fever"
+    ],
+    [
+      "Constitutional Diseases",
+      "Typhus Fever"
+    ],
+    [
+      "Constitutional Diseases",
+      "Yellow Fever"
+    ],
+    [
+      "Diseases of Women and Children",
+      "Chronic Enlargement of the Womb"
+    ],
+    [
+      "Diseases of Women and Children",
+      "Diarrhea"
+    ],
+    [
+      "Diseases of Women and Children",
+      "Dysmenorrhœa"
+    ],
+    [
+      "Diseases of Women and Children",
+      "False croup"
+    ],
+    [
+      "Diseases of Women and Children",
+      "Lactation"
+    ],
+    [
+      "Diseases of Women and Children",
+      "Placenta Prævia"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "\"Inflammation of the Bowels\"—Peritonitis"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Acute Bright's Disease"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Chronic Indigestion"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Dropsy"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Heartburn"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Mumps"
+    ],
+    [
+      "Diseases of the Digestive Organs",
+      "Tongue"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Ear"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Eczema of the Ear"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Foreign Bodies in the Eyes"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Gonorrhœal Inflammation of the Eyes"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Inflammation Around the Eyelashes"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Inflammation of the Iris—(Iritis)"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Ulcers of the Cornea"
+    ],
+    [
+      "Diseases of the Eye and Ear",
+      "Wax in the Ear"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Cerebro-Spinal Meningitis"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Delirium Tremens"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Falling Sickness—(Epilepsy)"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Intercostal Neuralgia"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Lock-jaw—(Tetanus)"
+    ],
+    [
+      "Diseases of the Nervous System",
+      "Nervous Exhaustion"
+    ],
+    [
+      "Diseases of the Organs of Circulation",
+      "Aneurism of the Aorta"
+    ],
+    [
+      "Diseases of the Organs of Circulation",
+      "Organic Disease of the Heart"
+    ],
+    [
+      "Diseases of the Organs of Circulation",
+      "Palpitation of the Heart"
+    ],
+    [
+      "Diseases of the Skin",
+      "Baldness"
+    ],
+    [
+      "Diseases of the Skin",
+      "Dandruff"
+    ],
+    [
+      "Diseases of the Skin",
+      "Favus"
+    ],
+    [
+      "Diseases of the Skin",
+      "Itching—(Pruritus)"
+    ],
+    [
+      "Diseases of the Skin",
+      "Itch—(Scabies)"
+    ],
+    [
+      "Diseases of the Skin",
+      "Lice"
+    ],
+    [
+      "Diseases of the Skin",
+      "Medicinal Rashes"
+    ],
+    [
+      "Diseases of the Skin",
+      "Redness—(Erythema)"
+    ],
+    [
+      "Diseases of the Throat and Chest",
+      "Catarrh of the Larynx"
+    ],
+    [
+      "Diseases of the Throat and Chest",
+      "Emphysema"
+    ],
+    [
+      "Diseases of the Throat and Chest",
+      "Lungs"
+    ],
+    [
+      "Front Matter",
+      "Diseases Of The Eye And Ear"
+    ],
+    [
+      "Front Matter",
+      "Encyclopedia Of Medicine"
+    ],
+    [
+      "Surgical Diseases",
+      "Bleeding from the Bowels"
+    ],
+    [
+      "Surgical Diseases",
+      "Broken Bones — (Fractures.)"
+    ],
+    [
+      "Surgical Diseases",
+      "Dislocation of the Knee-pan"
+    ],
+    [
+      "Surgical Diseases",
+      "Dislocations of the Shoulder"
+    ],
+    [
+      "Surgical Diseases",
+      "Fracture of the Shoulder-blade"
+    ],
+    [
+      "Surgical Diseases",
+      "Fracture of the Skull"
+    ],
+    [
+      "Surgical Diseases",
+      "Fractures Just Above the Knee"
+    ],
+    [
+      "Surgical Diseases",
+      "Fractures of the Arm-Bone—(Humerus)"
+    ],
+    [
+      "Surgical Diseases",
+      "Fractures of the Lower Jaw"
+    ],
+    [
+      "Surgical Diseases",
+      "Fractures of the Thigh-bone"
+    ],
+    [
+      "Surgical Diseases",
+      "Setting of a Broken Bone"
+    ],
+    [
+      "Surgical Diseases",
+      "Shock"
+    ],
+    [
+      "Surgical Diseases",
+      "Toothache"
+    ],
+    [
+      "Venereal or Private Diseases",
+      "Clap—(Gonorrhœa.)"
+    ],
+    [
+      "Venereal or Private Diseases",
+      "Seminal Emissions—(Spermatorrhœa.)"
+    ]
+  ],
+  "sections": [
+    {
+      "split": "development",
+      "article": [
+        "Constitutional Diseases",
+        "Scurvy"
+      ],
+      "units": [
+        {
+          "id": "home-physician:1892:u:1897f7e3dd914d49eb7158f810af40ba5b0afa775f16ecda2c4196222de11d4f",
+          "path": [
+            "Constitutional Diseases",
+            "Scurvy"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0183",
+              "segment": 1,
+              "span": {
+                "scan": 116,
+                "start": 746,
+                "end": 1376
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:8f4611bb5dfa4a2ac6845f6e998538c18cf37c38fa6386292ded00ac7b74cab6",
+          "path": [
+            "Constitutional Diseases",
+            "Scurvy",
+            "Symptoms"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0184",
+              "segment": 1,
+              "span": {
+                "scan": 116,
+                "start": 1378,
+                "end": 2239
+              }
+            },
+            {
+              "passage": "home-physician:0184",
+              "segment": 2,
+              "span": {
+                "scan": 117,
+                "start": 13,
+                "end": 124
+              }
+            },
+            {
+              "passage": "home-physician:0184",
+              "segment": 3,
+              "span": {
+                "scan": 117,
+                "start": 126,
+                "end": 1438
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:31647f54a0f7c8200a8d86f9b8548b64f70aeed787c74192ff5a2e32e70bf1e7",
+          "path": [
+            "Constitutional Diseases",
+            "Scurvy",
+            "Symptoms"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0185",
+              "segment": 1,
+              "span": {
+                "scan": 117,
+                "start": 1440,
+                "end": 1864
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:f6e0b65099b318d477b5174e5e37c39528f7135094f1a6ca69193ec3a3a70539",
+          "path": [
+            "Constitutional Diseases",
+            "Scurvy",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0186",
+              "segment": 1,
+              "span": {
+                "scan": 117,
+                "start": 1866,
+                "end": 2518
+              }
+            },
+            {
+              "passage": "home-physician:0186",
+              "segment": 2,
+              "span": {
+                "scan": 118,
+                "start": 30,
+                "end": 480
+              }
+            },
+            {
+              "passage": "home-physician:0186",
+              "segment": 3,
+              "span": {
+                "scan": 118,
+                "start": 482,
+                "end": 1197
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:8a7338863bf90e3e698a72b8d33916027b2b9c947ddc97062c297cc225985412",
+          "path": [
+            "Constitutional Diseases",
+            "Scurvy",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0187",
+              "segment": 1,
+              "span": {
+                "scan": 118,
+                "start": 1199,
+                "end": 1957
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "split": "held_out",
+      "article": [
+        "Diseases of the Skin",
+        "Dry Tetter—(Psoriasis.)"
+      ],
+      "units": [
+        {
+          "id": "home-physician:1892:u:76348490c257529a6e72077a84994a3e9aef6729f39f0d825364606a57995f45",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0711",
+              "segment": 1,
+              "span": {
+                "scan": 451,
+                "start": 1883,
+                "end": 2014
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 2,
+              "span": {
+                "scan": 452,
+                "start": 12,
+                "end": 22
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 3,
+              "span": {
+                "scan": 452,
+                "start": 24,
+                "end": 37
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 4,
+              "span": {
+                "scan": 452,
+                "start": 39,
+                "end": 218
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 5,
+              "span": {
+                "scan": 454,
+                "start": 27,
+                "end": 142
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 6,
+              "span": {
+                "scan": 454,
+                "start": 144,
+                "end": 740
+              }
+            },
+            {
+              "passage": "home-physician:0711",
+              "segment": 7,
+              "span": {
+                "scan": 454,
+                "start": 742,
+                "end": 1201
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:6a5d65a4545742a0767cee9720fb759fa9e564c7639a4ce038c352844a2cc104",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0712",
+              "segment": 1,
+              "span": {
+                "scan": 454,
+                "start": 1203,
+                "end": 1419
+              }
+            },
+            {
+              "passage": "home-physician:0712",
+              "segment": 2,
+              "span": {
+                "scan": 454,
+                "start": 1421,
+                "end": 1967
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:55f19025a2b61c43ef847a3d8267d4fe9be849a570a7f0f0f6ecda20116cd3c9",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0713",
+              "segment": 1,
+              "span": {
+                "scan": 454,
+                "start": 1969,
+                "end": 2287
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 2,
+              "span": {
+                "scan": 454,
+                "start": 2289,
+                "end": 2350
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 3,
+              "span": {
+                "scan": 455,
+                "start": 27,
+                "end": 99
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 4,
+              "span": {
+                "scan": 455,
+                "start": 101,
+                "end": 252
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 5,
+              "span": {
+                "scan": 455,
+                "start": 254,
+                "end": 296
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 6,
+              "span": {
+                "scan": 455,
+                "start": 298,
+                "end": 385
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 7,
+              "span": {
+                "scan": 455,
+                "start": 387,
+                "end": 564
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 8,
+              "span": {
+                "scan": 455,
+                "start": 566,
+                "end": 634
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 9,
+              "span": {
+                "scan": 455,
+                "start": 636,
+                "end": 866
+              }
+            },
+            {
+              "passage": "home-physician:0713",
+              "segment": 10,
+              "span": {
+                "scan": 455,
+                "start": 868,
+                "end": 1244
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:dca42bbfd4996f32d1f09f0ad5ee89f1dc9d26744a42387690ae02531970976c",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0714",
+              "segment": 1,
+              "span": {
+                "scan": 455,
+                "start": 1246,
+                "end": 1686
+              }
+            },
+            {
+              "passage": "home-physician:0714",
+              "segment": 2,
+              "span": {
+                "scan": 455,
+                "start": 1688,
+                "end": 1788
+              }
+            },
+            {
+              "passage": "home-physician:0714",
+              "segment": 3,
+              "span": {
+                "scan": 455,
+                "start": 1790,
+                "end": 2123
+              }
+            },
+            {
+              "passage": "home-physician:0714",
+              "segment": 4,
+              "span": {
+                "scan": 456,
+                "start": 27,
+                "end": 320
+              }
+            },
+            {
+              "passage": "home-physician:0714",
+              "segment": 5,
+              "span": {
+                "scan": 456,
+                "start": 322,
+                "end": 1178
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:844d93aaae01d26895974a9c77d7af4a4358d566022dbf5006c8bdef7ded7987",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0715",
+              "segment": 1,
+              "span": {
+                "scan": 456,
+                "start": 1180,
+                "end": 1393
+              }
+            },
+            {
+              "passage": "home-physician:0715",
+              "segment": 2,
+              "span": {
+                "scan": 456,
+                "start": 1395,
+                "end": 1778
+              }
+            },
+            {
+              "passage": "home-physician:0715",
+              "segment": 3,
+              "span": {
+                "scan": 456,
+                "start": 1780,
+                "end": 1875
+              }
+            },
+            {
+              "passage": "home-physician:0715",
+              "segment": 4,
+              "span": {
+                "scan": 456,
+                "start": 1877,
+                "end": 2017
+              }
+            },
+            {
+              "passage": "home-physician:0715",
+              "segment": 5,
+              "span": {
+                "scan": 456,
+                "start": 2019,
+                "end": 2346
+              }
+            },
+            {
+              "passage": "home-physician:0715",
+              "segment": 6,
+              "span": {
+                "scan": 457,
+                "start": 27,
+                "end": 393
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:3863c00363e10910358542a98d104fd4dd05c07a68c1f28a31f99f4b44b7e9b7",
+          "path": [
+            "Diseases of the Skin",
+            "Dry Tetter—(Psoriasis.)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0716",
+              "segment": 1,
+              "span": {
+                "scan": 457,
+                "start": 395,
+                "end": 548
+              }
+            },
+            {
+              "passage": "home-physician:0716",
+              "segment": 2,
+              "span": {
+                "scan": 457,
+                "start": 550,
+                "end": 874
+              }
+            },
+            {
+              "passage": "home-physician:0716",
+              "segment": 3,
+              "span": {
+                "scan": 457,
+                "start": 876,
+                "end": 969
+              }
+            },
+            {
+              "passage": "home-physician:0716",
+              "segment": 4,
+              "span": {
+                "scan": 457,
+                "start": 971,
+                "end": 1063
+              }
+            },
+            {
+              "passage": "home-physician:0716",
+              "segment": 5,
+              "span": {
+                "scan": 457,
+                "start": 1065,
+                "end": 2021
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "split": "fresh_regression",
+      "article": [
+        "Diseases of the Skin",
+        "Nettle-rash—(Urticaria)"
+      ],
+      "units": [
+        {
+          "id": "home-physician:1892:u:ecddd3fe67e790e6edb0c7213ca47f6e133f025c30dc19cfa40f6421e64d7b03",
+          "path": [
+            "Diseases of the Skin",
+            "Nettle-rash—(Urticaria)"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0762",
+              "segment": 1,
+              "span": {
+                "scan": 489,
+                "start": 1517,
+                "end": 1980
+              }
+            },
+            {
+              "passage": "home-physician:0762",
+              "segment": 2,
+              "span": {
+                "scan": 490,
+                "start": 27,
+                "end": 193
+              }
+            },
+            {
+              "passage": "home-physician:0762",
+              "segment": 3,
+              "span": {
+                "scan": 490,
+                "start": 195,
+                "end": 503
+              }
+            },
+            {
+              "passage": "home-physician:0762",
+              "segment": 4,
+              "span": {
+                "scan": 490,
+                "start": 505,
+                "end": 891
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:033ed6aa057e5afba68002e8ff44a6209d836d22b86766840c2135a5beddd087",
+          "path": [
+            "Diseases of the Skin",
+            "Nettle-rash—(Urticaria)"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0763",
+              "segment": 1,
+              "span": {
+                "scan": 490,
+                "start": 893,
+                "end": 1199
+              }
+            },
+            {
+              "passage": "home-physician:0763",
+              "segment": 2,
+              "span": {
+                "scan": 490,
+                "start": 1201,
+                "end": 1757
+              }
+            },
+            {
+              "passage": "home-physician:0763",
+              "segment": 3,
+              "span": {
+                "scan": 490,
+                "start": 1759,
+                "end": 1962
+              }
+            },
+            {
+              "passage": "home-physician:0763",
+              "segment": 4,
+              "span": {
+                "scan": 490,
+                "start": 1964,
+                "end": 2262
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:f55b39ed5e2c9010586170785a71fdd0c2029e4e28cdf65183be905620395704",
+          "path": [
+            "Diseases of the Skin",
+            "Nettle-rash—(Urticaria)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0764",
+              "segment": 1,
+              "span": {
+                "scan": 490,
+                "start": 2264,
+                "end": 2455
+              }
+            },
+            {
+              "passage": "home-physician:0764",
+              "segment": 2,
+              "span": {
+                "scan": 491,
+                "start": 28,
+                "end": 1157
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:33e61eba30294ec899390966b0bc726d8b03d68790cff8f1f354be4c26aba2e0",
+          "path": [
+            "Diseases of the Skin",
+            "Nettle-rash—(Urticaria)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0765",
+              "segment": 1,
+              "span": {
+                "scan": 491,
+                "start": 1159,
+                "end": 1260
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 2,
+              "span": {
+                "scan": 491,
+                "start": 1262,
+                "end": 1437
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 3,
+              "span": {
+                "scan": 491,
+                "start": 1439,
+                "end": 1505
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 4,
+              "span": {
+                "scan": 491,
+                "start": 1507,
+                "end": 1587
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 5,
+              "span": {
+                "scan": 491,
+                "start": 1589,
+                "end": 1620
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 6,
+              "span": {
+                "scan": 491,
+                "start": 1622,
+                "end": 1783
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 7,
+              "span": {
+                "scan": 491,
+                "start": 1785,
+                "end": 1905
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 8,
+              "span": {
+                "scan": 491,
+                "start": 1907,
+                "end": 1947
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 9,
+              "span": {
+                "scan": 491,
+                "start": 1949,
+                "end": 2210
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 10,
+              "span": {
+                "scan": 492,
+                "start": 27,
+                "end": 150
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 11,
+              "span": {
+                "scan": 492,
+                "start": 152,
+                "end": 295
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 12,
+              "span": {
+                "scan": 492,
+                "start": 297,
+                "end": 354
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 13,
+              "span": {
+                "scan": 492,
+                "start": 356,
+                "end": 441
+              }
+            },
+            {
+              "passage": "home-physician:0765",
+              "segment": 14,
+              "span": {
+                "scan": 492,
+                "start": 443,
+                "end": 618
+              }
+            }
+          ]
+        },
+        {
+          "id": "home-physician:1892:u:15053f5b4e34f47250c34d410fbeab99ca7da3e32c9ecc039d35abb7a9494f1b",
+          "path": [
+            "Diseases of the Skin",
+            "Nettle-rash—(Urticaria)",
+            "Treatment"
+          ],
+          "pieces": [
+            {
+              "passage": "home-physician:0766",
+              "segment": 1,
+              "span": {
+                "scan": 492,
+                "start": 620,
+                "end": 694
+              }
+            },
+            {
+              "passage": "home-physician:0766",
+              "segment": 2,
+              "span": {
+                "scan": 492,
+                "start": 696,
+                "end": 734
+              }
+            },
+            {
+              "passage": "home-physician:0766",
+              "segment": 3,
+              "span": {
+                "scan": 492,
+                "start": 736,
+                "end": 951
+              }
+            },
+            {
+              "passage": "home-physician:0766",
+              "segment": 4,
+              "span": {
+                "scan": 492,
+                "start": 953,
+                "end": 1100
+              }
+            },
+            {
+              "passage": "home-physician:0766",
+              "segment": 5,
+              "span": {
+                "scan": 492,
+                "start": 1102,
+                "end": 1132
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

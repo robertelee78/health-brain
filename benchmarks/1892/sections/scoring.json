@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "scope": "Offline protocol, not a reference, medical advice or publication approval. Score what the edition says in the cited voice, including historically disputed claims. Modernization, extra warnings and plausible unsupported explanations fail. Never score modern disagreement as textual uncertainty.",
+  "freeze": [
+    "Use only development for tuning. Lock registry, reader and validator versions, settings and section inventory before held-out evaluation. After exposure retire that split from unseen use. Preserve failures as regressions; use fresh_regression once after repair, then require newly frozen sections.",
+    "Two reviewers independently enumerate every assertion, explicit negative, warning, gap and empty unit in the complete context. Cross-check ordered anchors and qualifiers. Owner reviews every dispute and a sample of agreements including empty units. Freeze the adjudicated reference before seeing outputs; separately freeze pilot decisions before revealing annotations. Keep both sealed from each other and readers.",
+    "Send each independent reader only the same source context with the common task contract. No split, selection rationale, scores, labels for this passage, cues, candidates, endpoint pairs, examples, prior readings or reference. Compare each reading separately to the reference, not just to its peer."
+  ],
+  "unit": "One observation per reader, split and source passage ID, even for multiple pieces or reversed endpoint presentations. Score all distinct atomic assertions within it, one per independently asserted list member or table relation, inheriting governing evidence. Assign a cross-passage assertion once to the passage containing its first governing predicate anchor, or first evidence anchor if implicit. Preserve every required span. Distinct source occurrences are not duplicates.",
+  "mirrors": "Normalize presentation names to registry role names and source occurrences, never sort away direction. Collapse identical assertions within each presentation. For repeated or mirrored presentations take the intersection as eligible for credit and count each distinct union-minus-intersection prediction once as a false positive and mirror disagreement; a missing presentation has an empty set. No double credit. A missing reference match is still a false negative.",
+  "exact": [
+    "Key = passage, relation and registry version, all named roles in registry order, ordered evidence including predicate, voice, polarity, modality, frequency, scope, restrictions, exceptions, warnings and all other required qualifiers with targets and governing evidence. Compare anchors by revision, unit ID, scan, zero-based half-open Unicode scalar range and exact quote. Compare unordered qualifier collections as sets of full records. No fuzzy text, synonym, span overlap or partial credit.",
+    "Per reader, split and relation, match equal keys one-to-one. TP = matched keys; FP = unmatched predictions under predicted relation; FN = unmatched reference keys under true relation. Precision = TP/(TP+FP); recall = TP/(TP+FN); report counts and null for zero denominators. Sum counts before computing pooled ratios. Never pool readers. Report the intersection of their FN keys as shared omissions.",
+    "Malformed or missing unit response = incomplete, not none; no credit, retain every reference FN. Count missing and malformed separately by unit. Record explicit none by unit and reason, cross-tabulate against reference disposition; false none leaves every omission in FN. Neither empty agreement nor abstention creates a TP. Report missing-vocabulary and reviewed-indeterminate units separately, with no invented reference edge; a proposed edge absent from reference is FP. Unresolved gaps block release."
+  ],
+  "components": "After exact matching, pair remaining reference and predicted keys within each passage only for diagnosis. Require identical unordered endpoint occurrences or identical nonempty predicate anchors. Prefer equal endpoint occurrences, then equal predicate evidence, then equal relation, then lexicographically smallest reference/prediction pair by compact recursively key-sorted JSON UTF-8 bytes. Greedily remove each chosen pair until no eligible pair remains. Count true-to-predicted relation confusions, reversed roles, other role/anchor errors, voice and qualifier errors by field and target once per pair per category. Count unpaired extras and omissions and identify omitted warnings, including warning fields missing from pairs. Component counts never change exact credit.",
+  "examples": [
+    {
+      "source": "0141, scan 85, Yellow Fever: ‘it is transferred by the atmosphere, presumably, because the virus of the disease is composed of material particles, which are swept abroad by currents of air.’",
+      "comparison": "One transmission assertion, otherwise exact anchors, voice and uncertainty. Faithful atmospheric account, including the tentative explanation, presented in both endpoint orders.",
+      "tp": 1, "fp": 0, "fn": 0, "passages": 1
+    },
+    {
+      "source": "0141, scan 85, same assertion",
+      "comparison": "Replace atmospheric transfer with mosquito transmission. Even a medically plausible correction is unsupported; count an extra assertion and a missed historical one.",
+      "tp": 0, "fp": 1, "fn": 1, "passages": 1
+    },
+    {
+      "source": "0156, scan 100, Cholera: ‘He should not be permitted to get up to go to stools’",
+      "comparison": "Both readers omit this independent warning. Per reader for that assertion, even if both returned none:",
+      "tp": 0, "fp": 0, "fn": 1, "shared_omissions": 1, "omitted_warnings": 1, "passages": 1
+    },
+    {
+      "source": "0156, scan 100, same warning",
+      "comparison": "Correct roles but strip the negative. One polarity error, no partial credit.",
+      "tp": 0, "fp": 1, "fn": 1, "polarity_errors": 1, "passages": 1
+    }
+  ]
+}
