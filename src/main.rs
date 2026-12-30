@@ -196,7 +196,7 @@ fn main() -> Result<()> {
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Identity(args) => graph::identity::run(args),
-        Command::Readings(args) => emit(&graph::readings::run(args)?),
+        Command::Readings(args) => graph::readings::run(args),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
         Command::Reading {
             file,

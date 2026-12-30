@@ -230,8 +230,18 @@ doesn't establish agreement. Keep the ledger: a started request without a valid
 completion requires investigation, not another automatic attempt.
 
 `verified` contains matching role evidence, `disputed` the remaining
-union. Empty results require explicit no-claim reports. A comparison of
-one unit is not a release approval.
+union. Only two clean `no_relevant_assertion` readings can close an empty
+unit automatically. `--bindings` shows the receipt directory and expected
+bindings without inference. `--require-complete` fails on incomplete input,
+pending decisions or vocabulary gaps. Passing one unit is not release approval.
+
+In that directory, `flags.json` binds additional checks to the two `inputs`
+digests. Each flag needs a `check`, `detail` and source `evidence`. Distinguish
+`wrong_label` (name the candidate) from `missing_label` (blocks publication).
+Keep `decisions.json` keyed by review card ID. Copy its `proof`, record the
+`reviewer`, `rationale` and `evidence`, and use disposition `rejected` or
+`source_indeterminate`. The latter keeps uncertainty without adding an edge.
+Do not modify the original readings.
 
 ## Browse without loading the book into a prompt
 
