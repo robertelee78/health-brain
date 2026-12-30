@@ -146,7 +146,7 @@ fn contract() -> Value {
         .filter(|d| d.relation.care_target())
         .map(|d| d.relation)
         .collect();
-    json!({"version":1,"definitions":DEFINITIONS,"reader":readings::schema(),
+    json!({"version":1,"support_rules":1,"definitions":DEFINITIONS,"reader":readings::schema(),
         "constraints":{"evidence":["subject","predicate","object","each qualifier"],"distinct_endpoint_occurrences":true,
          "targets":TARGETS,"editorial_links":{"applies_to":{"targets":LINK_TARGETS,"parent_relations":care}}},"queries":templates})
 }
@@ -173,6 +173,12 @@ pub(crate) struct Args {
     role: Option<String>,
     #[arg(long, requires = "source")]
     unit: Option<String>,
+    /// Only signs explicitly described as characteristic.
+    #[arg(long, requires = "source")]
+    characteristic: bool,
+    /// Match only an explicit frequency, never a class or list quantifier.
+    #[arg(long, requires = "source")]
+    frequency: Option<String>,
 }
 
 fn check_manifest(value: &Value) -> Result<()> {
@@ -201,13 +207,29 @@ pub(crate) fn run(args: Args) -> Result<Value> {
     let unit = args.unit.context("missing unit")?;
     source.unit(&unit)?;
     let mut batch = claims::inspect(&source, &args.claims.context("missing batch")?)?;
+    let frequency = args
+        .frequency
+        .map(|f| serde_json::from_value(json!(f)))
+        .transpose()?;
     batch.claims.retain(|_, claim| {
         let spans = if role == d.from {
             &claim.subject
         } else {
             &claim.object
         };
-        claim.relation == relation && spans.iter().any(|e| e.unit == unit)
+        claim.relation == relation
+            && spans.iter().any(|e| e.unit == unit)
+            && (!args.characteristic
+                || claim
+                    .qualifiers
+                    .iter()
+                    .any(|q| q.detail == Detail::Characteristic))
+            && frequency.is_none_or(|f| {
+                claim
+                    .qualifiers
+                    .iter()
+                    .any(|q| q.detail == Detail::Frequency(f))
+            })
     });
     Ok(json!({"digest":pin(),"proposals":batch.claims}))
 }

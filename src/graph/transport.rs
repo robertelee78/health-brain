@@ -101,7 +101,7 @@ impl Capture {
                     break;
                 }
             }
-            let Ok(mut event) = serde_json::from_slice::<Value>(&line) else {
+            let Ok(super::unique::Unique(mut event)) = serde_json::from_slice(&line) else {
                 capture.fault = Some("invalid OMP JSON event");
                 continue;
             };

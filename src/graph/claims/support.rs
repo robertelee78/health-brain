@@ -1,0 +1,347 @@
+//! Conservative local constructions. An unsupported reading stays on its review card.
+use super::*;
+use crate::anchors::Slice;
+use anyhow::{Context, bail};
+
+fn covers(e: &Evidence, unit: &str, s: Slice) -> bool {
+    e.unit == unit && e.span.scan == s.scan && e.span.start <= s.start && e.span.end >= s.end
+}
+
+fn cue(word: &str) -> Option<Detail> {
+    use super::{Frequency as F, Modality as M, Polarity as P};
+    use Detail::{Characteristic, Exception, Frequency, Modality, Polarity};
+    Some(match word {
+        "always" | "invariably" => Frequency(F::Always),
+        "usually" | "ordinarily" | "commonly" | "generally" => Frequency(F::Usual),
+        "often" | "frequently" => Frequency(F::Frequent),
+        "sometimes" | "occasionally" => Frequency(F::Sometimes),
+        "rarely" | "seldom" => Frequency(F::Rare),
+        "never" => Frequency(F::Never),
+        "absent" | "not" | "lacks" | "without" | "no" => Polarity(P::Negative),
+        "characteristic" | "characteristically" => Characteristic,
+        "may" | "might" | "possibly" => Modality(M::Possible),
+        "probably" => Modality(M::Probable),
+        "must" => Modality(M::Required),
+        "except" | "unless" | "excepting" => Exception,
+        _ => return None,
+    })
+}
+
+impl Claim {
+    pub(super) fn ordered(spans: &[Evidence]) -> Result<()> {
+        ensure!(
+            spans.iter().all(|e| !e.quote.trim().is_empty())
+                && spans.windows(2).all(|w| {
+                    (w[0].span.scan, w[0].span.end) <= (w[1].span.scan, w[1].span.start)
+                }),
+            "empty, repeated or unordered role evidence"
+        );
+        Ok(())
+    }
+
+    pub(in crate::graph) fn check_support(&self, source: &Source) -> Result<()> {
+        let [p] = self.predicate.as_slice() else {
+            bail!("compound predicate requires scope review")
+        };
+        let unit = source.unit(&p.unit)?;
+        ensure!(
+            unit.scoped && unit.unresolved.is_empty(),
+            "unresolved governing scope"
+        );
+        let piece = unit
+            .pieces
+            .iter()
+            .find(|s| {
+                s.span.scan == p.span.scan
+                    && s.span.start <= p.span.start
+                    && s.span.end >= p.span.end
+            })
+            .context("missing governing piece")?;
+        let text = source.quote(piece.span)?;
+        let before = p.span.start - piece.span.start;
+        let after = p.span.end - piece.span.start;
+        let left = text
+            .chars()
+            .take(before)
+            .enumerate()
+            .filter(|(_, c)| matches!(c, '.' | '!' | '?' | ';'))
+            .map(|(i, _)| i + 1)
+            .last()
+            .unwrap_or(0);
+        let right = after
+            + text
+                .chars()
+                .skip(after)
+                .take_while(|c| !matches!(c, '.' | '!' | '?' | ';'))
+                .count();
+        let sentence = Slice {
+            scan: p.span.scan,
+            start: piece.span.start + left,
+            end: piece.span.start + right,
+        };
+        let local = |e: &Evidence| {
+            e.unit == p.unit
+                && e.span.scan == sentence.scan
+                && sentence.start <= e.span.start
+                && e.span.end <= sentence.end
+        };
+        let inherited = self
+            .qualifiers
+            .iter()
+            .find(|q| q.detail == Detail::InheritedScope);
+        for e in self.subject.iter().chain(&self.object) {
+            if e.unit != p.unit || e.span.scan != p.span.scan {
+                ensure!(
+                    inherited
+                        .is_some_and(|q| q.evidence.iter().any(|a| covers(a, &e.unit, e.span))),
+                    "crossing a unit or page needs cited inherited scope"
+                );
+            }
+        }
+        let predicate = p.quote.to_ascii_lowercase();
+        let words: Vec<_> = predicate
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty())
+            .collect();
+        ensure!(
+            !words.is_empty() && !predicate.contains([';', '!', '?', '.']),
+            "ambiguous predicate"
+        );
+        ensure!(
+            !self
+                .subject
+                .iter()
+                .any(|a| self.object.iter().any(|b| a.span.scan == b.span.scan
+                    && a.span.start < b.span.end
+                    && b.span.start < a.span.end)),
+            "overlapping roles"
+        );
+        if matches!(
+            self.relation,
+            Relation::TreatsCondition | Relation::RelievesSymptom
+        ) {
+            ensure!(
+                unit.role == "text"
+                    && words.iter().any(|w| matches!(
+                        *w,
+                        "treats"
+                            | "treat"
+                            | "treated"
+                            | "relieve"
+                            | "relieves"
+                            | "relieved"
+                            | "quiets"
+                            | "applicable"
+                            | "use"
+                            | "used"
+                            | "give"
+                            | "given"
+                            | "apply"
+                            | "recommended"
+                            | "cures"
+                            | "administer"
+                    )),
+                "a heading alone cannot establish treatment or relief"
+            );
+        }
+        if words.windows(2).any(|w| {
+            matches!(
+                w,
+                ["caused", "by"] | ["result", "in"] | ["results", "in"] | ["due", "to"]
+            )
+        }) {
+            let effect_first = words.contains(&"by") || words.contains(&"due");
+            let outcome = self.relation == Relation::Outcome;
+            ensure!(
+                outcome || self.relation == Relation::AttributedCause,
+                "incompatible causal predicate"
+            );
+            let (left, right) = if outcome == effect_first {
+                (&self.object, &self.subject)
+            } else {
+                (&self.subject, &self.object)
+            };
+            ensure!(
+                left.iter().all(|e| local(e) && e.span.end <= p.span.start)
+                    && right.iter().all(|e| local(e) && e.span.start >= p.span.end),
+                "reversed causal roles"
+            );
+        }
+        if self.relation == Relation::Sign {
+            let inverse = words
+                .windows(2)
+                .any(|w| matches!(w, ["symptom" | "sign" | "manifestation", "of"]))
+                || words.contains(&"absent") && words.contains(&"in");
+            let forward = words
+                .windows(2)
+                .any(|w| matches!(w, ["presents", "with"] | ["characterized", "by"]))
+                || words
+                    .iter()
+                    .any(|w| matches!(*w, "shows" | "exhibits" | "lacks" | "causes" | "has"));
+            // “A characteristic sign of Y is X” has both roles after the connector.
+            if inverse
+                && self
+                    .subject
+                    .iter()
+                    .chain(&self.object)
+                    .all(|e| local(e) && e.span.start >= p.span.end)
+            {
+                let a = self.subject.last().unwrap();
+                let b = &self.object[0];
+                ensure!(!forward && a.span.end < b.span.start, "reversed sign roles");
+                let bridge = source.quote(Slice {
+                    scan: p.span.scan,
+                    start: a.span.end,
+                    end: b.span.start,
+                })?;
+                ensure!(
+                    matches!(
+                        bridge.trim_matches(|c: char| !c.is_alphabetic()),
+                        "is" | "are" | "was" | "were"
+                    ),
+                    "missing sign copula"
+                );
+            } else if inverse || forward {
+                ensure!(inverse != forward, "ambiguous sign direction");
+                let (a, b) = if inverse {
+                    (&self.object, &self.subject)
+                } else {
+                    (&self.subject, &self.object)
+                };
+                ensure!(
+                    a.iter()
+                        .all(|e| (e.span.scan, e.span.end) <= (p.span.scan, p.span.start))
+                        && b.iter()
+                            .all(|e| (e.span.scan, e.span.start) >= (p.span.scan, p.span.end)
+                                && local(e)),
+                    "reversed sign roles or misplaced predicate"
+                );
+                ensure!(
+                    a.iter().all(|e| local(e)
+                        || inherited.is_some_and(|q| q
+                            .evidence
+                            .iter()
+                            .any(|x| covers(x, &e.unit, e.span)))),
+                    "sign needs local or inherited governing evidence"
+                );
+            } else {
+                bail!("unrecognized sign construction needs review");
+            }
+        }
+        // A matching token elsewhere in the article is not the governing occurrence.
+        let phrase: String = text.chars().skip(left).take(right - left).collect();
+        let lower = phrase.to_ascii_lowercase();
+        let boundaries: Vec<_> = [", except", ", whatever ", ", and ", ", but "]
+            .iter()
+            .flat_map(|pattern| {
+                lower
+                    .match_indices(pattern)
+                    .map(|(idx, _)| sentence.start + lower[..idx].chars().count())
+            })
+            .collect();
+        let governed = |span: Slice| {
+            let from = span.end.min(p.span.end);
+            let to = span.start.max(p.span.start);
+            !phrase
+                .chars()
+                .skip(from - sentence.start)
+                .take(to.saturating_sub(from))
+                .collect::<String>()
+                .split(|c: char| !c.is_alphabetic())
+                .any(|w| matches!(w, "but" | "whereas" | "and" | "or"))
+        };
+        let mut at = sentence.start;
+        let mut matched = vec![false; self.qualifiers.len()];
+        for part in phrase.split_inclusive(|c: char| !c.is_alphabetic()) {
+            let token = part.trim_end_matches(|c: char| !c.is_alphabetic());
+            let span = Slice {
+                scan: sentence.scan,
+                start: at,
+                end: at + token.chars().count(),
+            };
+            at += part.chars().count();
+            let Some(detail) = cue(&token.to_ascii_lowercase()) else {
+                continue;
+            };
+            if detail != Detail::Exception
+                && boundaries
+                    .iter()
+                    .any(|&cut| (span.start < cut) != (p.span.start < cut))
+            {
+                continue;
+            }
+            ensure!(
+                detail == Detail::Exception || governed(span),
+                "ambiguous qualifier attachment needs review"
+            );
+            let mut hit = false;
+            for (idx, q) in self.qualifiers.iter().enumerate() {
+                if q.detail != detail
+                    || !q
+                        .evidence
+                        .iter()
+                        .any(|e| local(e) && covers(e, &p.unit, span))
+                {
+                    continue;
+                }
+                match detail {
+                    Detail::Characteristic => ensure!(
+                        self.relation == Relation::Sign
+                            && matches!(
+                                q.target,
+                                Target::Object | Target::Relation | Target::Claim
+                            ),
+                        "characteristic must describe the sign"
+                    ),
+                    Detail::Frequency(_) | Detail::Modality(_) => ensure!(
+                        matches!(q.target, Target::Claim | Target::Relation),
+                        "cue must govern the asserted link"
+                    ),
+                    Detail::Polarity(_) => ensure!(
+                        matches!(q.target, Target::Claim | Target::Relation)
+                            || (self.relation == Relation::Sign && q.target == Target::Object),
+                        "wrong polarity target"
+                    ),
+                    _ => (),
+                }
+                ensure!(!matched[idx], "ambiguous repeated cue");
+                matched[idx] = true;
+                hit = true;
+            }
+            ensure!(
+                hit,
+                "missing or misplaced {detail:?} cue at {}:{}",
+                span.scan,
+                span.start
+            );
+        }
+        for (q, hit) in self.qualifiers.iter().zip(matched) {
+            match q.detail {
+                Detail::Characteristic
+                | Detail::Frequency(_)
+                | Detail::Polarity(Polarity::Negative)
+                | Detail::Exception
+                | Detail::Modality(Modality::Possible | Modality::Probable | Modality::Required) => {
+                    ensure!(hit, "unsupported {:?} for this predicate", q.detail)
+                }
+                Detail::InheritedScope => ensure!(
+                    q.evidence
+                        .iter()
+                        .all(|e| (e.span.scan, e.span.end) <= (p.span.scan, p.span.start))
+                        && q.evidence.iter().any(|e| self
+                            .subject
+                            .iter()
+                            .chain(&self.object)
+                            .any(|a| covers(e, &a.unit, a.span))),
+                    "inherited scope must cite the governing role"
+                ),
+                Detail::AppliesTo(_) => (),
+                _ => ensure!(
+                    q.evidence.iter().all(local),
+                    "qualifier outside governing sentence"
+                ),
+            }
+        }
+        Ok(())
+    }
+}

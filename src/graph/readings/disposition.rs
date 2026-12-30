@@ -271,6 +271,24 @@ impl Comparison {
             .push(reason);
     }
 
+    pub(super) fn check_support(&mut self, source: &Source) -> Result<()> {
+        let mut failures = vec![];
+        for (id, value) in &self.verified {
+            if id.starts_with("claim:") {
+                let claim = Claim::deserialize(value)?;
+                if let Err(error) = claim.check_support(source) {
+                    failures.push((id.clone(), error.to_string()));
+                }
+            }
+        }
+        for (id, detail) in failures {
+            self.fail_check(
+                &id,
+                json!({"kind":"failed_check", "rules":1, "detail":detail}),
+            )?;
+        }
+        Ok(())
+    }
     // Call before review for deterministic checks on otherwise matching claims.
     pub(super) fn fail_check(&mut self, id: &str, reason: Value) -> Result<()> {
         if let Some(value) = self.verified.remove(id) {

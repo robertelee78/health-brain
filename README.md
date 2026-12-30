@@ -163,6 +163,12 @@ batches without reviewing their roles and evidence against the new contract.
 To inspect a named role, run `health-brain registry --source 1892-book.sqlite
 --claims proposals.json --relation sign --role to_sign --unit UNIT_ID`.
 The filter returns proposals in their asserted direction, not verified facts.
+Add `--characteristic` for signs described that way by the author, or
+`--frequency usual` for an explicit frequency. A `{"kind":"characteristic"}`
+detail never implies frequency. Cite both frequency and negation for “usually
+absent”. Unrecognized or misplaced cues require review even on agreement.
+Use ordered, nonoverlapping citations for each role. A heading alone cannot
+support treatment.
 Each claim needs `subject`, `predicate` and `object` arrays of source citations,
 a `relation` such as `sign`, and a `qualifiers` array. A qualifier has a
 `target` (`claim`, `subject`, `relation` or `object`), `evidence` citations

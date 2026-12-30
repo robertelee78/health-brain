@@ -1,3 +1,4 @@
+mod support;
 pub(super) use super::registry::Relation;
 use super::{Evidence, Source, registry};
 use anyhow::{Result, ensure};
@@ -40,6 +41,7 @@ pub(super) struct Bound {
 pub(super) enum Detail {
     Polarity(Polarity),
     Frequency(Frequency),
+    Characteristic,
     Degree(Degree),
     Modality(Modality),
     MinimumAge(Bound),
@@ -94,7 +96,7 @@ pub(super) struct Pattern {
 struct Batch {
     schema: u8,
     contract: String,
-    claims: Vec<serde_json::Value>,
+    claims: Vec<super::unique::Unique>,
     patterns: Vec<Pattern>,
 }
 
@@ -222,11 +224,13 @@ impl Claim {
 
     pub(super) fn validate(&self, source: &Source) -> Result<String> {
         registry::validate(self)?;
-        source.verify(&self.subject)?;
-        source.verify(&self.predicate)?;
-        source.verify(&self.object)?;
+        for spans in [&self.subject, &self.predicate, &self.object] {
+            source.verify(spans)?;
+            Self::ordered(spans)?;
+        }
         for (i, q) in self.qualifiers.iter().enumerate() {
             source.verify(&q.evidence)?;
+            Self::ordered(&q.evidence)?;
             match &q.detail {
                 Detail::MinimumAge(b) => b.check(&q.evidence, true)?,
                 Detail::MaximumAge(b) => b.check(&q.evidence, false)?,
@@ -236,6 +240,7 @@ impl Claim {
                 q.detail,
                 Detail::Polarity(_)
                     | Detail::Frequency(_)
+                    | Detail::Characteristic
                     | Detail::Degree(_)
                     | Detail::Modality(_)
                     | Detail::MinimumAge(_)
@@ -290,7 +295,7 @@ pub(crate) fn inspect(source: &Source, path: &Path) -> Result<Proposals> {
         patterns: BTreeMap::new(),
         vocabulary_review: Vec::new(),
     };
-    for raw in batch.claims {
+    for super::unique::Unique(raw) in batch.claims {
         let claim: Claim = match Claim::deserialize(&raw) {
             Ok(c) => c,
             Err(e) if e.to_string().starts_with("unknown variant ") => {
@@ -299,7 +304,9 @@ pub(crate) fn inspect(source: &Source, path: &Path) -> Result<Proposals> {
             }
             Err(e) => return Err(e.into()),
         };
-        out.claims.insert(claim.validate(source)?, claim);
+        let key = claim.validate(source)?;
+        claim.check_support(source)?;
+        out.claims.insert(key, claim);
     }
     for c in out.claims.values() {
         c.check_targets(&out.claims)?;

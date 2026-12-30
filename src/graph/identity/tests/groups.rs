@@ -74,14 +74,31 @@ impl<'a> Fixture<'a> {
 }
 
 #[test]
+fn reviewed_import_rechecks_wording_and_direction() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(dir.path(), "X is a symptom of Y. Treatment: Syrup.")?;
+    f.review("Y", "sign", "is a symptom of", "X", json!([]))?;
+    f.mount()?;
+    let claim = &mut f.input["editions"][0]["reviews"][0]["claim"];
+    let subject = claim["subject"].take();
+    claim["subject"] = claim["object"].take();
+    claim["object"] = subject;
+    assert!(f.mount().unwrap_err().to_string().contains("reversed"));
+    f.input["editions"][0]["reviews"] = json!([]);
+    f.review("Syrup", "treats_condition", "Treatment", "Y", json!([]))?;
+    assert!(f.mount().unwrap_err().to_string().contains("heading"));
+    Ok(())
+}
+
+#[test]
 fn multi_parent_search_never_moves_a_sign_or_walks_upward() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut f = Fixture::new(
         dir.path(),
-        "Femoral break is a fracture and an injury. It shows shortening. Fracture is a femoral break. Pain follows. Injury causes swelling.",
+        "Femoral break is a fracture and an injury and shows shortening. Fracture is a femoral break and presents with Pain. Injury causes swelling.",
     )?;
     let thigh = f.review("Femoral break", "sign", "shows", "shortening", json!([]))?;
-    let fracture = f.review("Fracture", "sign", "follows", "Pain", json!([]))?;
+    let fracture = f.review("Fracture", "sign", "presents with", "Pain", json!([]))?;
     let injury = f.review("Injury", "sign", "causes", "swelling", json!([]))?;
     f.mount()?;
     for parent in [&fracture, &injury] {
@@ -157,7 +174,9 @@ fn grouped_roles_preserve_direction_citations_restrictions_and_hidden_uncertaint
     )?;
     let sign = f.review("Croup", "sign", "shows", "tussis", json!([]))?;
     let fever = f.review("Croup", "sign", "shows", "fever", json!([]))?;
-    let named = f.review("Scarlet fever", "sign", "shows", "rash", json!([]))?;
+    let named = f.add(json!({"subject":[f.cite("Scarlet fever")],"relation":"sign",
+        "predicate":[f.at("shows", f.text.rfind("shows").unwrap())],
+        "object":[f.cite("rash")],"qualifiers":[]}))?;
     let diet = f.add(json!({"subject":[f.at("fever", f.text.rfind("fever").unwrap())],
         "relation":"diet","predicate":[f.cite("prescribe")],"object":[f.cite("water")],"qualifiers":[]}))?;
     let treats = f.review("Steam", "treats_condition", "treats", "Croup", json!([]))?;

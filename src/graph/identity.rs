@@ -125,6 +125,7 @@ impl Archive {
         {
             check_review(&reviewer, &rationale)?;
             let id = claim.validate(&source)?;
+            claim.check_support(&source)?;
             for e in claim
                 .subject
                 .iter()

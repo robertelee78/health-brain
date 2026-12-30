@@ -5,6 +5,7 @@ pub(crate) mod readings;
 pub(crate) mod registry;
 pub(crate) mod tables;
 mod transport;
+mod unique;
 
 use crate::{anchors::Slice, overlay::Unit};
 use anyhow::{Context, Result, ensure};
