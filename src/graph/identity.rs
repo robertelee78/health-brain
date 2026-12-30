@@ -16,6 +16,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod lookup;
+use lookup::{Notice, Position};
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -23,6 +26,8 @@ struct Request {
     editions: Vec<Archive>,
     snapshot: BTreeSet<String>,
     links: Vec<Link>,
+    #[serde(default)]
+    uncertainties: Vec<Notice>,
 }
 
 #[derive(Deserialize)]
@@ -169,13 +174,15 @@ impl Archive {
 struct Endpoint {
     evidence_revision: String,
     claim: String,
+    #[serde(default, skip_serializing_if = "Position::is_subject")]
+    position: Position,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Identification {
     endpoint: Endpoint,
-    // Ordered IDs of reviewed claims identifying this exact subject mention.
+    // Ordered IDs of reviewed claims identifying this exact mention.
     support: Vec<String>,
 }
 
@@ -194,6 +201,7 @@ enum Basis {
     Explicit { side: Side, statement: Evidence },
     Independent { readers: Box<[Reading; 2]> },
     SameMention,
+    Subtype { narrower: Side, statement: Evidence },
     DistinctVariant,
     Unresolved,
 }
@@ -250,6 +258,10 @@ struct Report {
     links: BTreeMap<String, Compiled>,
     snapshot: BTreeSet<String>,
     traversable: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    subtypes: Vec<String>,
+    #[serde(skip)]
+    uncertainties: BTreeMap<String, Notice>,
     comparisons: Vec<String>,
     unavailable: Vec<String>,
 }
@@ -299,7 +311,7 @@ fn contains(outer: &Evidence, inner: &Evidence) -> bool {
 
 fn explicit(local: Bound<'_>, other: Bound<'_>, statement: &Evidence) -> Result<()> {
     local.book.source.verify(std::slice::from_ref(statement))?;
-    let ([subject], [alias]) = (&local.claim.subject[..], &other.claim.subject[..]) else {
+    let ([subject], [alias]) = (local.spans(), other.spans()) else {
         anyhow::bail!("explicit equivalence needs two unambiguous names")
     };
     ensure!(
@@ -360,7 +372,7 @@ fn identifying<'a>(bound: Bound<'a>, id: &str) -> Result<&'a Claim> {
         .get(id)
         .context("unreviewed identifying evidence")?;
     ensure!(
-        claim.subject == bound.claim.subject,
+        claim.subject == bound.spans(),
         "identification for another mention"
     );
     ensure!(
@@ -530,6 +542,11 @@ impl Link {
         let left = self.left.resolve(editions)?;
         let right = self.right.resolve(editions)?;
         let (a, b) = (left.claim, right.claim);
+        ensure!(
+            (self.left.position.is_subject() && self.right.position.is_subject())
+                || matches!(self.comparison, Comparison::None),
+            "comparisons require subject endpoints"
+        );
         let verified = match &self.basis {
             Basis::Explicit { side, statement } => {
                 let (local, other) = orient(*side, left, right);
@@ -543,10 +560,22 @@ impl Link {
             Basis::SameMention => {
                 ensure!(
                     self.left.evidence_revision == self.right.evidence_revision
-                        && a.subject == b.subject,
+                        && left.spans() == right.spans(),
                     "not the same edition-local mention"
                 );
                 true
+            }
+            Basis::Subtype {
+                narrower,
+                statement,
+            } => {
+                ensure!(
+                    matches!(self.comparison, Comparison::None),
+                    "subtype is not a comparison"
+                );
+                let (child, parent) = orient(*narrower, left, right);
+                lookup::check_subtype(child, parent, statement)?;
+                false
             }
             Basis::DistinctVariant | Basis::Unresolved => false,
         };
@@ -630,6 +659,16 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
     }
     let link_revision = revision("links", &links)?;
     let mut traversable = Vec::new();
+    let mut subtypes = Vec::new();
+    let mut uncertainties = BTreeMap::new();
+    for notice in request.uncertainties {
+        notice.validate(&editions)?;
+        let id = revision("uncertainty", &notice)?;
+        ensure!(
+            uncertainties.insert(id, notice).is_none(),
+            "duplicate uncertainty"
+        );
+    }
     let mut comparisons = Vec::new();
     let mut unavailable = Vec::new();
     for (id, record) in &links {
@@ -646,25 +685,53 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
         if record.verified_identity {
             traversable.push(id.clone());
         }
+        if matches!(record.link.basis, Basis::Subtype { .. }) {
+            subtypes.push(id.clone());
+        }
         if record.finding.is_some() {
             comparisons.push(id.clone());
         }
     }
-    Ok(Report {
+    let report = Report {
         schema: 1,
         editions,
         link_revision,
         links,
         snapshot: request.snapshot,
         traversable,
+        subtypes,
         comparisons,
         unavailable,
-    })
+        uncertainties,
+    };
+    lookup::validate(&report)?;
+    Ok(report)
 }
 
-pub(crate) fn inspect(path: &Path) -> Result<impl Serialize> {
-    let request = serde_json::from_reader(BufReader::new(File::open(path)?))?;
-    compile(request, path.parent().context("missing input directory")?)
+#[derive(clap::Args)]
+pub(crate) struct Args {
+    input: PathBuf,
+    /// Search mounted claim endpoints, including reviewed narrower meanings
+    #[arg(long, conflicts_with = "expand")]
+    lookup: Option<String>,
+    /// Open a single source uncertainty returned by --lookup
+    #[arg(long)]
+    expand: Option<String>,
+}
+
+pub(crate) fn run(args: Args) -> Result<()> {
+    let request = serde_json::from_reader(BufReader::new(File::open(&args.input)?))?;
+    let report = compile(
+        request,
+        args.input.parent().context("missing input directory")?,
+    )?;
+    if let Some(query) = args.lookup {
+        crate::emit(&lookup::search(&report, &query)?)
+    } else if let Some(id) = args.expand {
+        crate::emit(lookup::expand(&report, &id)?)
+    } else {
+        crate::emit(&report)
+    }
 }
 
 #[cfg(test)]
@@ -673,10 +740,7 @@ mod tests {
     use serde_json::{Value, json};
 
     // Small controlled editions; no production database or model access.
-    fn archive(root: &Path, name: &str) -> Result<Value> {
-        let body = format!(
-            "{name} contains salt; stir slowly. For adults it does stain, except on glass it does not stain."
-        );
+    fn database(root: &Path, name: &str, body: &str) -> Result<(String, String)> {
         let source = format!("{:x}", Sha256::digest(body.as_bytes()));
         let db = Connection::open(root.join(name))?;
         db.execute_batch(
@@ -708,6 +772,14 @@ mod tests {
             )?;
         }
         let sha = format!("{:x}", Sha256::digest(&*db.serialize("main")?));
+        Ok((sha, source))
+    }
+
+    fn archive(root: &Path, name: &str) -> Result<Value> {
+        let body = format!(
+            "{name} contains salt; stir slowly. For adults it does stain, except on glass it does not stain."
+        );
+        let (sha, source) = database(root, name, &body)?;
         let cite = |quote: &str| {
             let start = body.find(quote).unwrap();
             json!({"unit":name,"revision":source,"quote":quote,"span":{"scan":1,"start":start,"end":start+quote.len()}})
@@ -830,6 +902,8 @@ mod tests {
         Ok(())
     }
 
+    mod groups;
+
     #[test]
     fn scope_and_actual_qualification_are_both_required() -> Result<()> {
         let dir = tempfile::tempdir()?;
@@ -839,10 +913,12 @@ mod tests {
         let edition = Archive::deserialize(&book)?.open(dir.path())?;
         let endpoint = Endpoint {
             evidence_revision: revision("evidence", &edition)?,
+            position: Position::Subject,
             claim: broad.validate(&edition.source)?,
         };
         let other = Endpoint {
             evidence_revision: endpoint.evidence_revision.clone(),
+            position: Position::Subject,
             claim: narrow.validate(&edition.source)?,
         };
         let qualifies = |a: &Claim, b: &Claim| {

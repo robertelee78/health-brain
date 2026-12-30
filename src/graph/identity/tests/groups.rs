@@ -1,0 +1,226 @@
+use super::*;
+
+struct Fixture<'a> {
+    root: &'a Path,
+    text: &'a str,
+    source: String,
+    input: Value,
+}
+
+impl<'a> Fixture<'a> {
+    fn new(root: &'a Path, text: &'a str) -> Result<Self> {
+        let (sha, source) = database(root, "book", text)?;
+        let input = json!({"schema":1,"snapshot":[],"links":[],"editions":[{
+            "database":"book","sha256":sha,"reviews":[]}]});
+        Ok(Self {
+            root,
+            text,
+            source,
+            input,
+        })
+    }
+
+    fn cite(&self, quote: &str) -> Value {
+        self.at(quote, self.text.find(quote).unwrap())
+    }
+
+    fn at(&self, quote: &str, start: usize) -> Value {
+        json!({"unit":"book","revision":self.source,"quote":quote,
+            "span":{"scan":1,"start":start,"end":start+quote.len()}})
+    }
+
+    fn review(
+        &mut self,
+        subject: &str,
+        relation: &str,
+        predicate: &str,
+        object: &str,
+        qualifiers: Value,
+    ) -> Result<String> {
+        let claim = json!({"relation":relation,"subject":[self.cite(subject)],
+            "predicate":[self.cite(predicate)],"object":[self.cite(object)],"qualifiers":qualifiers});
+        self.add(claim)
+    }
+
+    fn add(&mut self, claim: Value) -> Result<String> {
+        let id = revision("claim", &Claim::deserialize(&claim)?)?;
+        self.input["editions"][0]["reviews"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+            "claim":claim,"reviewer":"editor","rationale":"fixture"}));
+        Ok(id)
+    }
+
+    fn mount(&mut self) -> Result<()> {
+        let report = run(self.root, &self.input)?;
+        self.input["snapshot"] = json!([report.editions.keys().next().unwrap()]);
+        Ok(())
+    }
+
+    fn link(&mut self, position: &str, a: &str, b: &str, basis: Value) {
+        let endpoint = |id: &str| json!({"claim":id,"position":position,"evidence_revision":self.input["snapshot"][0]});
+        let link = json!({"left":endpoint(a),"right":endpoint(b),"basis":basis,
+            "comparison":{"kind":"none"},"reviewer":"editor","rationale":"fixture"});
+        self.input["links"].as_array_mut().unwrap().push(link);
+    }
+
+    fn lookup(&self, text: &str) -> Result<Value> {
+        Ok(serde_json::to_value(lookup::search(
+            &run(self.root, &self.input)?,
+            text,
+        )?)?)
+    }
+}
+
+#[test]
+fn multi_parent_search_never_moves_a_sign_or_walks_upward() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "Femoral break is a fracture and an injury. It shows shortening. Fracture is a femoral break. Pain follows. Injury causes swelling.",
+    )?;
+    let thigh = f.review("Femoral break", "sign", "shows", "shortening", json!([]))?;
+    let fracture = f.review("Fracture", "sign", "follows", "Pain", json!([]))?;
+    let injury = f.review("Injury", "sign", "causes", "swelling", json!([]))?;
+    f.mount()?;
+    for parent in [&fracture, &injury] {
+        f.link(
+            "subject",
+            &thigh,
+            parent,
+            json!({"kind":"subtype","narrower":"left",
+            "statement":f.cite("Femoral break is a fracture and an injury")}),
+        );
+    }
+    for (query, parent) in [("fracture", &fracture), ("injury", &injury)] {
+        let result = f.lookup(query)?;
+        let hits = result["groups"]["named_conditions"].as_array().unwrap();
+        assert_eq!(hits.len(), 2);
+        let specific = hits.iter().find(|h| h["id"] == thigh).unwrap();
+        assert_eq!(specific["matched_by"], "subtype");
+        assert_eq!(specific["claim"]["subject"][0]["quote"], "Femoral break");
+        let broad = hits.iter().find(|h| h["id"] == parent.as_str()).unwrap();
+        assert_ne!(broad["claim"]["object"][0]["quote"], "shortening");
+    }
+    assert!(!f.lookup("femoral break")?.to_string().contains(&fracture));
+    assert!(!f.lookup("shortening")?.to_string().contains(&injury));
+    f.link(
+        "subject",
+        &fracture,
+        &thigh,
+        json!({"kind":"subtype","narrower":"left",
+        "statement":f.cite("Fracture is a femoral break")}),
+    );
+    assert!(
+        f.lookup("injury")
+            .unwrap_err()
+            .to_string()
+            .contains("subtype cycle")
+    );
+    Ok(())
+}
+
+#[test]
+fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "Cold shows cough. Ague lacks cough. Steam treats Cold. Rest treats Ague.",
+    )?;
+    f.review("Cold", "sign", "shows", "cough", json!([]))?;
+    f.add(json!({"subject":[f.cite("Ague")],"relation":"sign","predicate":[f.cite("lacks")],
+        "object":[f.at("cough", f.text.rfind("cough").unwrap())],
+        "qualifiers":[{"target":"claim","detail":{"kind":"polarity","value":"negative"},"evidence":[f.cite("lacks")]}]}))?;
+    f.add(json!({"subject":[f.cite("Steam")],"relation":"treats_condition","predicate":[f.cite("treats")],
+        "object":[f.at("Cold", f.text.rfind("Cold").unwrap())],"qualifiers":[]}))?;
+    f.review("Rest", "treats_condition", "treats", "Ague", json!([]))?;
+    f.mount()?;
+    let groups = &f.lookup("cough")?["groups"];
+    assert_eq!(groups["signs"].as_array().unwrap().len(), 2);
+    assert!(groups.get("associated_illness_care").is_none());
+    assert!(
+        f.lookup("coughing")?["groups"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn grouped_roles_preserve_direction_citations_restrictions_and_hidden_uncertainty() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "Steam treats Croup which shows tussis also called cough and fever. Syrup quiets cough for adults; avoid in children. Scarlet fever shows rash. In fever prescribe water. Cough remedy illegible.",
+    )?;
+    let sign = f.review("Croup", "sign", "shows", "tussis", json!([]))?;
+    let fever = f.review("Croup", "sign", "shows", "fever", json!([]))?;
+    let named = f.review("Scarlet fever", "sign", "shows", "rash", json!([]))?;
+    let diet = f.add(json!({"subject":[f.at("fever", f.text.rfind("fever").unwrap())],
+        "relation":"diet","predicate":[f.cite("prescribe")],"object":[f.cite("water")],"qualifiers":[]}))?;
+    let treats = f.review("Steam", "treats_condition", "treats", "Croup", json!([]))?;
+    let relief = f.add(json!({"subject":[f.cite("Syrup")],"relation":"relieves_symptom",
+        "predicate":[f.cite("quiets")],"object":[f.at("cough", f.text.rfind("cough").unwrap())],
+        "qualifiers":[{"target":"claim","detail":{"kind":"population"},"evidence":[f.cite("adults")]}]}))?;
+    let warning = f.review("Syrup", "contraindication", "avoid", "children", json!([{
+        "target":"claim","detail":{"kind":"applies_to","value":relief},"evidence":[f.cite("Syrup")]}]))?;
+    f.mount()?;
+    f.link(
+        "object",
+        &sign,
+        &relief,
+        json!({"kind":"explicit","side":"left","statement":f.cite("tussis also called cough")}),
+    );
+    f.input["uncertainties"] = json!([{"evidence_revision":f.input["snapshot"][0],"reviewer":"editor",
+        "reason":"torn page","evidence":[f.cite("Cough remedy illegible")]}]);
+    let groups = &f.lookup("fever")?["groups"];
+    assert_eq!(groups["signs"][0]["id"], fever);
+    assert_eq!(groups["care_subjects"][0]["id"], diet);
+    assert_eq!(groups["named_conditions"][0]["id"], named);
+    let result = f.lookup("COUGH")?;
+    let groups = &result["groups"];
+    assert_eq!(groups["signs"][0]["matched_by"], "identity");
+    assert_eq!(groups["associated_illness_care"][0]["id"], treats);
+    assert_eq!(
+        groups["associated_illness_care"][0]["claim"]["object"][0]["quote"],
+        "Croup"
+    );
+    assert_eq!(
+        groups["associated_illness_care"][0]["restrictions"],
+        json!({})
+    );
+    let direct = &groups["direct_relief"][0];
+    assert_eq!(direct["position"], "object");
+    assert_eq!(
+        direct["claim"]["qualifiers"][0]["evidence"][0],
+        f.cite("adults")
+    );
+    assert_eq!(
+        direct["restrictions"][&warning]["object"][0],
+        f.cite("children")
+    );
+    assert!(!f.lookup("Croup")?.to_string().contains(&relief));
+    assert!(!f.lookup("Syrup")?.to_string().contains(&treats));
+    assert!(!f.lookup("Steam")?.to_string().contains(&relief));
+    assert!(!result.to_string().contains("illegible"));
+    assert!(!result.to_string().contains("torn page"));
+    let action = &result["uncertainties"][0];
+    assert_eq!(action.as_object().unwrap().len(), 1);
+    let id = action["expand"].as_str().unwrap();
+    let report = run(f.root, &f.input)?;
+    assert_eq!(
+        serde_json::to_value(lookup::expand(&report, id)?)?,
+        f.input["uncertainties"][0]
+    );
+    f.input["links"][0]["basis"] = json!({"kind":"unresolved"});
+    let unlinked = f.lookup("cough")?;
+    assert_eq!(unlinked["navigation"], json!({}));
+    assert!(!unlinked.to_string().contains(&treats));
+    f.input["snapshot"] = json!([]);
+    assert!(lookup::expand(&run(f.root, &f.input)?, id).is_err());
+    f.input["uncertainties"][0]["evidence"][0]["quote"] = json!("altered");
+    assert!(f.lookup("cough").is_err());
+    Ok(())
+}

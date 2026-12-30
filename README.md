@@ -194,6 +194,30 @@ claim IDs. Put the exact mounted revisions in `snapshot`. Link endpoints
 name an `evidence_revision` and `claim` ID. Retain the original editions
 when changing snapshots: traversal depends on both endpoints being mounted.
 
+Use `health-brain identity links.json --lookup fever` to search whole words
+in reviewed mentions. `groups` keeps signs, care subjects and named conditions
+separate. Each hit retains the original directed `claim`, matching `position`
+and registry `role`, edition revision, claim ID and `applies_to` restrictions.
+`direct_relief` is not `associated_illness_care`: the latter cites the sign
+IDs and revisions in `via_signs`. Follow `navigation` for the reviewed links.
+Shared wording can find a mention but cannot establish identity. Hints and
+modern codes are not evidence inputs.
+
+An endpoint's optional `position` is `subject` (default) or `object`.
+To link a sign to its synonym in a relief claim, use both object endpoints
+with an explicit equivalence or independent identification. For subtype,
+use `basis` with `kind: "subtype"`, `narrower: "left"` or `"right"` and
+a cited `statement` anchored to the narrower mention, such as “X is a Y
+and a Z”. Record one link per parent, each with `comparison: {"kind":"none"}`,
+`reviewer` and `rationale`. A broader lookup includes narrower hits without
+moving their assertions. Cycles, including those through aliases, fail.
+
+For a reviewed source ambiguity, add an entry to the optional top-level
+`uncertainties` array with `evidence_revision`, `reviewer`, `reason` and
+ordered `evidence` spans, **not** a disputed claim or link. A matching lookup
+returns only an `expand` ID. Pass it to `health-brain identity links.json
+--expand ID` to read that quotation, citation and reason.
+
 ## Capture an editorial reading
 
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
