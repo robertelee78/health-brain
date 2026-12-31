@@ -6,6 +6,7 @@ use super::*;
 struct Counts {
     verified: usize,
     human_adjudicated: usize,
+    model_verified: usize,
     rejected: usize,
     source_indeterminate: usize,
 }
@@ -15,6 +16,7 @@ struct Article<'a> {
     pieces: usize,
     empty_pieces: usize,
     no_claim_units: usize,
+    model_checked_units: usize,
     relations: BTreeMap<&'a str, Counts>,
     attempts: BTreeMap<&'a str, usize>,
     abstentions: BTreeMap<&'a str, usize>,
@@ -87,9 +89,15 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
                 *article.abstentions.entry(reason).or_default() += 1;
             }
         }
-        let entries = audit["human_adjudicated"]
-            .as_object()
-            .context("missing source findings")?;
+        let model = audit.get("model_verification").is_some();
+        article.model_checked_units += usize::from(model);
+        let entries = audit[if model {
+            "model_verified"
+        } else {
+            "human_adjudicated"
+        }]
+        .as_object()
+        .context("missing source findings")?;
         if !entries.keys().any(|k| k.starts_with("claim:")) {
             article.no_claim_units += 1;
         }
@@ -105,11 +113,12 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
                 "unbound source record"
             );
             let label = claim["relation"].as_str().unwrap_or("pattern");
-            article
-                .relations
-                .entry(label)
-                .or_default()
-                .human_adjudicated += 1;
+            let counts = article.relations.entry(label).or_default();
+            if model {
+                counts.model_verified += 1
+            } else {
+                counts.human_adjudicated += 1
+            }
         }
         for (key, item) in audit["decisions"]
             .as_object()
