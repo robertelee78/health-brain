@@ -15,8 +15,10 @@ use std::{
 };
 
 mod disposition;
+mod routing;
 pub(crate) use disposition::adjudicate;
 use disposition::{Audit, Reason, Report, compare};
+pub(super) use routing::{Branch, grammar};
 
 mod partial;
 mod replay;
@@ -53,6 +55,9 @@ pub(crate) struct Args {
     /// List source-review obligations and check a prospective draft without inference or approval.
     #[arg(long, conflicts_with_all = ["bindings", "capture", "capture_family", "require_complete"])]
     source_plan: bool,
+    /// Compile the article-specific decoding grammar. Omit the branch name to route from section cues.
+    #[arg(long, num_args=0..=1,default_missing_value="auto",conflicts_with_all=["source_plan","bindings","capture","capture_family","require_complete"])]
+    grammar: Option<String>,
     /// Fail after printing the audit if the unit still needs review or vocabulary revision.
     #[arg(long)]
     require_complete: bool,
@@ -96,12 +101,12 @@ fn choices(words: &str) -> Value {
     json!({"type":"string","enum":words.split_whitespace().collect::<Vec<_>>()})
 }
 pub(super) fn schema() -> Value {
-    schema_for(choices("previous target next"))
+    schema_for(choices("previous target next"), Branch::All)
 }
 
 // Specialize only the citation domain; the registry's roles and vocabulary
 // are unchanged. Window::spans checks this exact key set during replay.
-fn schema_for(selectors: Value) -> Value {
+fn schema_for(selectors: Value, branch: Branch) -> Value {
     let spans = array(&object(
         json!({"where":selectors,"quote":{"type":"string","minLength":1},"occurrence":{"type":"integer","minimum":1}}),
     ));
@@ -123,7 +128,7 @@ fn schema_for(selectors: Value) -> Value {
         attr("minimum_age maximum_age",bounds)
     ]});
     let claim = object(
-        json!({"edge":registry::edges(&required),"predicate":required,"qualifiers":array(&q)}),
+        json!({"edge":registry::edges(&required,branch),"predicate":required,"qualifiers":array(&q)}),
     );
     let pattern = object(
         json!({"kind":choices("combination sequence"),"indices":array(&json!({"type":"integer","minimum":0})),"membership":spans,"order":spans}),
@@ -146,6 +151,9 @@ pub(super) fn digest(bytes: &[u8]) -> String {
 // Only the closed forms emitted by schema_for. Serde alone also accepts
 // positional structs and editorial-only qualifiers outside the reader grammar.
 fn conforms(value: &Value, schema: &Value) -> bool {
+    if let Some(constant) = schema.get("const") {
+        return value == constant;
+    }
     if let Some(branches) = schema["anyOf"].as_array() {
         return branches.iter().any(|branch| conforms(value, branch));
     }
@@ -239,9 +247,12 @@ impl<'a> Window<'a> {
     }
     fn schema(&self) -> &Value {
         self.schema.get_or_init(|| {
-            schema_for(json!({
-                "type":"string","enum":self.parts.keys().collect::<Vec<_>>()
-            }))
+            schema_for(
+                json!({
+                    "type":"string","enum":self.parts.keys().collect::<Vec<_>>()
+                }),
+                Branch::All,
+            )
         })
     }
     fn rules(&self) -> &'static str {
@@ -596,6 +607,9 @@ pub(crate) fn run(args: Args) -> Result<()> {
         .context("unknown review unit")?;
     let deps = Dependencies::load(&args.ledger, &units)?;
     let w = Window::bound(&source, &units, i, &deps)?;
+    if let Some(branch) = args.grammar {
+        return crate::emit(&routing::request(&w, &branch)?);
+    }
     let dir = args.ledger.join(digest(args.unit.as_bytes()));
     let pair = Pair::new(&w, None)?;
     if args.bindings {

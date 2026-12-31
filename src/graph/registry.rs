@@ -93,9 +93,9 @@ pub(super) fn validate(claim: &Claim) -> Result<()> {
 
 // Group labels with the same endpoint types so the grammar has one unambiguous
 // branch per role pair, rather than a copy of the span grammar per label.
-pub(super) fn edges(spans: &Value) -> Value {
+pub(super) fn edges(spans: &Value, branch: readings::Branch) -> Value {
     let mut groups = BTreeMap::new();
-    for d in DEFINITIONS {
+    for d in DEFINITIONS.iter().filter(|d| branch.includes(d.relation)) {
         groups
             .entry((d.from, d.to))
             .or_insert_with(Vec::new)
@@ -159,6 +159,9 @@ pub(super) fn pin() -> &'static str {
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
+    /// Compile the branch schema without reading an edition or invoking a provider.
+    #[arg(long, conflicts_with_all = ["source","verify"])]
+    grammar: Option<readings::Branch>,
     /// Check a previously exported registry for exact compatibility.
     #[arg(long)]
     verify: Option<PathBuf>,
@@ -190,6 +193,9 @@ fn check_manifest(value: &Value) -> Result<()> {
 }
 
 pub(crate) fn run(args: Args) -> Result<Value> {
+    if let Some(branch) = args.grammar {
+        return Ok(readings::grammar(branch));
+    }
     if let Some(file) = args.verify {
         check_manifest(&serde_json::from_reader(BufReader::new(File::open(file)?))?)?;
     }
