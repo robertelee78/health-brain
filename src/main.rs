@@ -104,6 +104,12 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Replay a frozen private experiment offline; never invokes a reader
+    Benchmark(graph::benchmark::Args),
+    /// Inspect compact evidence or expand an assertion in an unverified snapshot
+    Query(graph::query::Args),
+    /// Compare frozen assertion sets offline, without inference
+    Score(graph::score::Args),
     /// Validate source-anchored observation proposals, not editorial approval
     Claims { file: PathBuf, input: PathBuf },
     /// Inspect or verify ordered source evidence in a reviewed edition
@@ -221,6 +227,9 @@ fn main() -> Result<()> {
         Command::Freeze(args) => graph::freeze::run(args),
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
+        Command::Benchmark(args) => emit(&graph::benchmark::run(args)?),
+        Command::Query(args) => emit(&graph::query::run(args)?),
+        Command::Score(args) => emit(&graph::score::run(args)?),
         Command::Shadow {
             db,
             inventory,

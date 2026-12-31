@@ -336,6 +336,30 @@ or source uncertainty. Never retry. Keep the entire ledger immutable:
 `readings --require-complete` replays these records as well as any
 `decisions.json` map (card ID to rejection or uncertainty only).
 
+## Measure extraction before review
+
+Use private benchmark inputs only. The source reference, predictions and report
+are not part of the installed book. `benchmark` replays the frozen trial offline;
+it does not make another model call. Keep its output away from readers.
+
+```sh
+section-inventory --db "$BOOK" reference "$REFERENCE"
+health-brain benchmark --db "$BOOK" --trial "$TRIAL" --reference "$REFERENCE" > "$REPORT"
+```
+
+Compare development and held-out results separately. The Rust pass and the
+escalated readings have independent scores. Invalid submissions and unbound
+citations are reported separately from precision on anchored proposals. An
+unmatched proposal has not earned credit; that is not a judgment about the
+medical accuracy of the book. No rule earns automatic approval by abstaining.
+
+For individual assertion arrays, use `score --reference FILE --predictions FILE`
+with optional `--equivalences FILE` for independently reviewed boundaries.
+Inspect an **unverified** snapshot with `query --db BOOK --graph FILE --unit ID`.
+Use `--relation NAME` or `--term TEXT` to narrow the results, `--offset` to
+continue, or `--expand ID` to read the cited units across pages. Section
+restrictions are separate records, not automatically applicable to every remedy.
+
 ## Freeze and rebuild reviewed evidence offline
 
 ```sh
