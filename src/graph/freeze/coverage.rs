@@ -51,6 +51,24 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         article.units += 1;
         article.pieces += u.pieces.len();
         let audit = &proof.audit;
+        if audit["method"] == super::audit::METHOD {
+            let entries = audit["verified"]
+                .as_object()
+                .context("missing rule evidence")?;
+            if entries.is_empty() {
+                article.no_claim_units += 1;
+                article.empty_pieces += u.pieces.len();
+            }
+            for (id, claim) in entries {
+                if seen.insert(id) {
+                    let label = claim["relation"]
+                        .as_str()
+                        .context("missing verified relation")?;
+                    article.relations.entry(label).or_default().verified += 1;
+                }
+            }
+            continue;
+        }
         ensure!(
             audit["method"] == readings::SOURCE_METHOD && audit["status"] == "complete",
             "unreviewed unit {}",

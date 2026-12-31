@@ -22,6 +22,81 @@ fn source() -> Result<Source> {
     })
 }
 
+#[test]
+fn held_out_and_disjoint_sample_gate_every_unreviewed_rule_use() -> Result<()> {
+    let s = source()?;
+    let names = ["Alpha", "Beta", "Gamma", "Delta"];
+    s.db.execute_batch("DELETE FROM evidence; DELETE FROM page;")?;
+    for (i, name) in names.iter().enumerate() {
+        let text = format!("Fever is a symptom of {name}.");
+        s.db.execute("INSERT INTO page VALUES(?,?)", (i + 1, &text))?;
+        let unit = json!({"id":name,"path":["Chapter",name],"role":"text","unresolved":[],"scoped":true,
+            "pieces":[{"passage":name,"segment":1,"span":{"scan":i+1,"start":0,"end":text.len()}}]});
+        s.db.execute(
+            "INSERT INTO evidence VALUES('unit',?,?)",
+            (name, unit.to_string()),
+        )?;
+    }
+    let dir = tempfile::tempdir()?;
+    let held = dir.path().join("held.json");
+    fs::write(&held, r#"[["Chapter","Alpha"]]"#)?;
+    let mut units = s.units()?;
+    let plan = audit::plan(&s, &units, &held)?;
+    assert_eq!(plan.sample.len(), 1);
+    assert!(!plan.sample.contains("Alpha"));
+    units.reverse();
+    assert_eq!(plan.digest()?, audit::plan(&s, &units, &held)?.digest()?);
+    for fail in [false, true] {
+        let ledger = tempfile::tempdir()?;
+        let mut request = args(ledger.path());
+        request.unit.clear();
+        request.edition = true;
+        request.audit.held_out = Some(held.clone());
+        request.audit.audit_sha256 = Some(plan.digest()?);
+        assert!(rebuild(&s, &request).is_err());
+        for (i, name) in names.iter().enumerate() {
+            if i != 0 && !plan.sample.contains(*name) {
+                continue;
+            }
+            let predicate = if fail && i != 0 {
+                "symptom of"
+            } else {
+                "is a symptom of"
+            };
+            let a = answer(
+                json!({"relation":"sign","from_condition":cite(name,1),"to_sign":cite("Fever",1)}),
+                predicate,
+            );
+            readings::source_fixture(&s, ledger.path(), i, &a)?;
+        }
+        if fail {
+            let allowed = audit::approved(&s, &s.units()?, &Dependencies::default(), &request)?;
+            assert_eq!(allowed.len(), 2);
+            assert!(
+                allowed
+                    .values()
+                    .all(|(proof, _)| proof.audit["method"] == readings::SOURCE_METHOD)
+            );
+            assert!(rebuild(&s, &request).is_err());
+        } else {
+            let snap = rebuild(&s, &request)?;
+            let report = coverage::report(&s, &snap, true)?;
+            assert_eq!(
+                report["articles"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|a| a["summary"]["relations"]["sign"]["verified"] == 1)
+                    .count(),
+                2
+            );
+            projection::mount(&s, snap)?;
+            request.audit.audit_sha256 = Some("changed".into());
+            assert!(rebuild(&s, &request).is_err());
+        }
+    }
+    Ok(())
+}
 fn cite(quote: &str, occurrence: u8) -> Value {
     json!([{"where":"target","quote":quote,"occurrence":occurrence}])
 }
@@ -51,6 +126,7 @@ fn args(ledger: &Path) -> Args {
         unit: vec!["a".into(), "b".into()],
         edition: false,
         coverage: false,
+        audit: Default::default(),
         previous: None,
         revision: None,
         expect: None,
