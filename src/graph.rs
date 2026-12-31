@@ -3,6 +3,7 @@ pub(crate) mod identity;
 pub(crate) mod paths;
 pub(crate) mod readings;
 pub(crate) mod registry;
+pub(crate) mod shadow;
 pub(crate) mod tables;
 mod transport;
 mod unique;

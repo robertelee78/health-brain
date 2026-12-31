@@ -85,6 +85,14 @@ enum Command {
     },
     /// Export or check the compiled relationship contract and inspect typed proposals
     Registry(graph::registry::Args),
+    /// Run the sealed offline pilot; never writes to the graph or reader inputs
+    Shadow {
+        #[arg(long)]
+        db: PathBuf,
+        /// New private decision file (stdout contains only coverage and digests)
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Validate source-anchored observation proposals, not editorial approval
     Claims { file: PathBuf, input: PathBuf },
     /// Inspect or verify ordered source evidence in a reviewed edition
@@ -198,6 +206,7 @@ fn main() -> Result<()> {
         Command::Identity(args) => graph::identity::run(args),
         Command::Readings(args) => graph::readings::run(args),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
+        Command::Shadow { db, output } => graph::shadow::run(&db, &output),
         Command::Reading {
             file,
             tables,
