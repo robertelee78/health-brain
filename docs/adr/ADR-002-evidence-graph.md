@@ -153,6 +153,16 @@ Add these checks to the fixtures above:
 
 Keep semantic routing and ranking downstream of the verified graph; they cannot repair or approve an edge.
 
+### Historical and modern names (v0.0.2)
+
+Give each reviewed meaning a stable concept ID independent of spelling. Equivalent names share that ID; one spelling may point to several distinct meanings in context. A definition, related term or narrower condition is not a synonym. For names in the book, apply the historical identity rule above and record the review decision and exact edition anchors for both names. For a modern name not established by the book, require the printed-name anchor, a cited, versioned, license-checked terminology source and explicit human verification of the same meaning in context. Store the modern name and review separately. This lookup decision adds no claim and cannot replace claim review.
+
+Index every verified name in both directions. From any equivalent name, return the same concept ID, the matched and printed names, verified alternatives and original citation in the compact lookup available to the calling LLM. Expose the basis for each link on expansion. A lookup must not change the authors’ certainty, diagnosis, remedy, quantity, exceptions or warnings. Do not supply this index to blind readers or scoring. The separate deterministic pilot retains its frozen historical inputs.
+
+Require these v0.0.2 checks through the installed client: querying “nettle-rash”, “hives” or “urticaria” returns one identical ID using the book’s own equivalence and usage; “dry tetter” and “psoriasis” return another using the paired headings. Test a separately reviewed modern label in both directions. “Wheal” returns the cited sign, not the disease. “Fever” offers the sign and named illness as separate choices with distinct IDs and citations. Neither distinct meaning appears among the other’s verified alternatives. Unverified labels stay out of both directions; expose them only as marked suggestions with the original hint and reason.
+
+Pin the name index digest and terminology source versions in the manifest. Reject mismatches, unreviewed bindings, unchecked licenses and dangling or wrong-edition anchors on load. Shuffled input must rebuild offline to the same digest. Adding an alias changes neither existing concept IDs nor source claims. Withdrawing it removes its posting while the printed name still resolves. A link or source revision change invalidates dependent links and postings transitively, reusing unaffected reviews.
+
 ## Consequences
 
 This favors a fully reviewed edition over early release of a partially processed book. Review effort grows with the size of each source and the disagreement rate. A graph engine does not establish meaning. [ADR-003](ADR-003-rvf-packages.md) specifies persistence.
