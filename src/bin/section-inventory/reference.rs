@@ -4,6 +4,17 @@ use serde_json::{Value, json};
 
 // Commit the commitment, not the questions, passages, answers or reviewer submissions.
 const SEAL: &str = "034c26333394065b4b12ad88c979f6b73805b027874fd5b2770399d5f8c3a7ec";
+const INDEXED: &str = "9611563ea568733470046e9dfd3348accead207bd0a0852535f7632e2fae436d";
+const REQUIRED: &[&str] = &[
+    "explanations",
+    "distinguishing_signs",
+    "relief_vs_care",
+    "preparation",
+    "stopping",
+    "cross_page_warning",
+    "table_scope",
+    "unsupported",
+];
 
 fn hash(value: &Value) -> Result<String> {
     Ok(digest(&serde_json::to_vec(value)?))
@@ -94,8 +105,14 @@ fn check_claims(pieces: &[Value], claims: &[Value], revision: &str) -> Result<BT
 }
 
 pub(super) fn verify(db: &Connection, previous: &Inventory, bytes: &[u8]) -> Result<()> {
-    ensure!(digest(bytes) == SEAL, "not the approved reference snapshot");
-    let packet: Value = serde_json::from_slice(bytes)?;
+    ensure!(
+        digest(bytes) == INDEXED,
+        "not the approved reference snapshot"
+    );
+    let indexed: Value = serde_json::from_slice(bytes)?;
+    let packet = &indexed["reference"];
+    ensure!(hash(packet)? == SEAL, "changed reference");
+    let mut behaviors = BTreeSet::new();
     let archive = &packet["archive"];
     let plan = &archive["plan.json"];
     let plan_id = hash(plan)?;
@@ -195,8 +212,11 @@ pub(super) fn verify(db: &Connection, previous: &Inventory, bytes: &[u8]) -> Res
         let cases = list(&final_review["cases"][key])?;
         let questions = list(&plan["questions"][key])?;
         let answers = list(&archive["plain-answers.json"][key])?;
+        let labels = list(&indexed["coverage"][key])?;
         ensure!(
-            cases.len() == questions.len() && cases.len() == answers.len(),
+            cases.len() == questions.len()
+                && cases.len() == answers.len()
+                && cases.len() == labels.len(),
             "missing answer"
         );
         for (j, case) in cases.iter().enumerate() {
@@ -209,7 +229,28 @@ pub(super) fn verify(db: &Connection, previous: &Inventory, bytes: &[u8]) -> Res
             for context in list(&case["context"])? {
                 ensure!((1..=i).contains(&number(context)?), "unknown context");
             }
-            empty += usize::from(list(&case["required"])?.is_empty());
+            let label = text(&labels[j])?;
+            let required = list(&case["required"])?;
+            ensure!(
+                required.is_empty() == (label == "unsupported"),
+                "misclassified support"
+            );
+            if label == "cross_page_warning" {
+                let mut pages = BTreeSet::new();
+                let mut warning = false;
+                for claim in list(&final_review["claims"][key])? {
+                    if required.contains(&claim["id"]) {
+                        warning |=
+                            matches!(text(&claim["relation"])?, "contraindication" | "caution");
+                        for anchor in list(&claim["predicate"])? {
+                            pages.insert(number(&anchor["scan"])?);
+                        }
+                    }
+                }
+                ensure!(warning && pages.len() > 1, "missing cross-page warning");
+            }
+            behaviors.insert(label);
+            empty += usize::from(required.is_empty());
             count += 1;
         }
         ensure!(used == ids, "unbound question or claim");
@@ -222,11 +263,12 @@ pub(super) fn verify(db: &Connection, previous: &Inventory, bytes: &[u8]) -> Res
         }
     }
     ensure!(
-        (5..=15).contains(&pages) && empty > 0,
+        (5..=15).contains(&pages) && REQUIRED.iter().all(|label| behaviors.contains(label)),
         "incomplete coverage"
     );
     println!(
-        "reference={SEAL} pages={pages} units={units} questions={count} unsupported={empty} claims={claims} gaps={gaps}"
+        "reference={SEAL} index={INDEXED} behaviors={} pages={pages} units={units} questions={count} unsupported={empty} claims={claims} gaps={gaps}",
+        behaviors.len()
     );
     Ok(())
 }
@@ -234,6 +276,56 @@ pub(super) fn verify(db: &Connection, previous: &Inventory, bytes: &[u8]) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frequency_negation_and_possibility_have_independent_evidence() {
+        let pieces = [json!({"unit":"a","scan":1,"start":0,"end":53,
+            "quote":"Ague usually does not cause rash but may cause fever."})];
+        let anchor = |start, end, quote: &str| json!({"piece":1,"unit":"a","scan":1,"start":start,"end":end,"quote":quote});
+        let negative = json!({
+            "revision":"edition","relation":"attributed_cause",
+            "roles":{"from_cause":[anchor(0,4,"Ague")],"to_effect":[anchor(28,32,"rash")]},
+            "predicate":[anchor(22,27,"cause")],
+            "qualifiers":[
+                {"kind":"frequency","target":"relation","evidence":[anchor(5,12,"usually")]},
+                {"kind":"polarity","target":"relation","evidence":[anchor(18,21,"not")]}
+            ]
+        });
+        let mut possible = json!({
+            "revision":"edition","relation":"attributed_cause",
+            "roles":{"from_cause":[anchor(0,4,"Ague")],"to_effect":[anchor(47,52,"fever")]},
+            "predicate":[anchor(41,46,"cause")],
+            "qualifiers":[{"kind":"modality","target":"relation","evidence":[anchor(37,40,"may")]}]
+        });
+        let validate = |mut body: Value| {
+            body["id"] = json!(hash(&body).unwrap());
+            check_claims(&pieces, &[body], "edition")
+        };
+        validate(negative.clone()).unwrap();
+        validate(possible.clone()).unwrap();
+        for (claim, i, replacement) in [
+            (&negative, 0, "always"),
+            (&negative, 1, "now"),
+            (&possible, 0, "must"),
+        ] {
+            let mut altered = claim.clone();
+            altered["qualifiers"][i]["evidence"][0]["quote"] = json!(replacement);
+            assert!(validate(altered).is_err());
+        }
+        possible["qualifiers"][0]["evidence"] = json!([]);
+        assert!(validate(possible).is_err());
+    }
+
+    #[test]
+    fn modernized_diagnosis_cannot_replace_historical_wording() {
+        let pieces = [json!({"unit":"a","scan":2,"start":0,"end":12,"quote":"It was ague."})];
+        let mut a =
+            json!({"piece":1,"unit":"a","scan":2,"start":0,"end":12,"quote":"It was ague."});
+        check_anchor(&pieces, &a).unwrap();
+        a["quote"] = json!("It was malaria.");
+        assert!(check_anchor(&pieces, &a).is_err());
+    }
+
     #[test]
     fn citation_width_is_not_meaning_or_permission_to_substitute() {
         let pieces = [json!({"unit":"a","scan":2,"start":10,"end":24,"quote":"Æ usually not."})];
