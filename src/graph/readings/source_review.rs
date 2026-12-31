@@ -4,6 +4,7 @@
 use super::super::{freeze::Proof, unique::Unique};
 use super::*;
 
+mod temporal;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
 pub(in crate::graph) const METHOD: &str = "independent_source:1";
@@ -236,6 +237,7 @@ fn draft(w: &Window, dir: &Path, p: &Plan) -> Result<(String, Draft, Entries)> {
 pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let p = inventory(pair, w, dir)?;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    output["temporal_candidates"] = json!(temporal::extract(w)?);
     if dir.join(DRAFT).try_exists()? {
         let (sha, _, records) = draft(w, dir, &p)?;
         output["draft_sha256"] = json!(sha);

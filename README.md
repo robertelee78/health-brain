@@ -381,6 +381,11 @@ attempts and required disposition keys. Use the original ledger: don't
 discard a failed reading. Do not mix this route with legacy editorial
 decisions or blind rounds. Resolve vocabulary gaps before proceeding.
 
+`temporal_candidates` proposes explicit “After …, … should be …” event
+orderings from the continuous text, retaining stated durations and “until”
+limits. These are drafts, not approvals. Check the referents and surrounding
+restrictions; no sentence or source piece is discharged by a match.
+
 1. In the unit directory, write `source-draft.json` with `binding`, `author`,
    `claims` and `patterns` in the registry's normalized evidence format,
    and `decisions` keyed by every obligation. Each decision needs
