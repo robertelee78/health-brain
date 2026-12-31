@@ -1,6 +1,25 @@
 use super::*;
 
 impl Comparison {
+    fn inspect_partial(&self, selector: &str, w: &Window) -> Result<Value> {
+        let (family, index) = selector.split_once(':').context("expected FAMILY:INDEX")?;
+        let reader = MODELS
+            .iter()
+            .position(|m| m.2 == family)
+            .context("unknown reader family")?;
+        let row = self.readings[reader].inspect(index.parse()?)?;
+        let mut spans = vec![];
+        cards::collect(&row["claim"], &mut spans)?;
+        spans.sort_by_key(|e| (e.span.scan, e.span.start, e.span.end));
+        spans.dedup();
+        Ok(json!({
+            "status":"incomplete", "unit":self.unit, "revision":self.revision,
+            "family":family, "receipt":self.inputs[reader], "candidate":row,
+            "instruction":"Inspection only. Check the author's words and governing restrictions. Unresolved omissions block publication.",
+            "highlights":cards::highlights(w.source,&spans)?, "context":w.context()
+        }))
+    }
+
     fn display(&self, id: &str, w: &Window) -> Result<Value> {
         let card = &self.cards[id];
         let pair = self.disputed.get(id);
@@ -81,6 +100,10 @@ impl Comparison {
 }
 
 pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
+    ensure!(
+        args.inspect.is_none() || args.unit.len() == 1,
+        "inspection requires one unit"
+    );
     let source = Source::open(&args.file)?;
     let units = source.units()?;
     let deps = Dependencies::load(&args.ledger, &units)?;
@@ -93,6 +116,9 @@ pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
         let w = Window::bound(&source, &units, i, &deps)?;
         let dir = args.ledger.join(digest(u.id.as_bytes()));
         let c = Pair::new(&w, None)?.review(&w, &dir)?;
+        if let Some(selector) = &args.inspect {
+            return c.inspect_partial(selector, &w);
+        }
         c.require(false)?;
         batch.push((w, dir, c));
     }
@@ -172,4 +198,33 @@ pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
     Ok(
         json!({"status":"complete","total_cards":total,"audits":batch.iter().map(|(_,_,c)|c).collect::<Vec<_>>()}),
     )
+}
+
+#[test]
+fn inspect_only_anchored_partial_rows_without_opening_admission() -> Result<()> {
+    use crate::graph::readings::{fixture, tests};
+    let source = tests::fixture()?;
+    let units = source.units()?;
+    let ledger = tempfile::tempdir()?;
+    let mut answer = tests::sign();
+    answer["claims"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({}));
+    assert!(fixture(&source, ledger.path(), 0, &answer, None).is_err());
+    let deps = Dependencies::load(ledger.path(), &units)?;
+    let w = Window::bound(&source, &units, 0, &deps)?;
+    let dir = ledger.path().join(digest(b"u"));
+    let comparison = Pair::new(&w, None)?.review(&w, &dir)?;
+    let card = comparison.inspect_partial("glm:1", &w)?;
+    assert_eq!(card["candidate"]["index"], 1);
+    assert_eq!(card["candidate"]["claim"]["subject"][0]["quote"], "Y");
+    assert_eq!(card["highlights"][0]["highlight"], "X");
+    assert_eq!(card["status"], "incomplete");
+    assert!(card.get("proof").is_none() && card.get("choices").is_none());
+    for invalid in ["glm:0", "glm:2", "other:1", "glm", "glm:-1"] {
+        assert!(comparison.inspect_partial(invalid, &w).is_err());
+    }
+    assert!(comparison.require(true).is_err());
+    Ok(())
 }

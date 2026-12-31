@@ -307,6 +307,17 @@ unit automatically. `--bindings` shows the receipt directory and expected
 bindings without inference. `--require-complete` fails on incomplete input,
 pending decisions or vocabulary gaps. Passing one unit is not release approval.
 
+When a claim or citation fails in an otherwise readable submission,
+`readings` can report a `partial` audit. `retained` lists individually
+anchored proposals, not approved facts. `rejected` identifies failed rows.
+Indices are zero-based in the original answer; dependent patterns, flags
+and subject changes remain deferred. To inspect one retained proposal
+with its source highlights and governing article, run
+`health-brain adjudicate 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY --inspect glm:0`
+(replace `glm:0` with the family and original index). This is read-only.
+A partial reading still fails the completeness check, even if both readers
+agree on everything retained. It cannot authorize decisions or publication.
+
 In that directory, `flags.json` binds additional checks to the two `inputs`
 digests. Each flag needs a `check`, `detail` and source `evidence`. Distinguish
 `wrong_label` (name the candidate) from `missing_label` (blocks publication).
