@@ -239,6 +239,22 @@ fn independent_readers_must_agree_on_verified_identifying_context() -> Result<()
             .unwrap()
             .contains(&json!(input.concepts[0].names[0]))
     );
+    for edit in [
+        (|sol: &Identification, glm: &mut Identification| {
+            glm.provider.clone_from(&sol.provider);
+            glm.model.clone_from(&sol.model);
+        }) as fn(&Identification, &mut Identification),
+        |sol, glm| glm.receipt_sha256.clone_from(&sol.receipt_sha256),
+        |_, glm| glm.concept = "c2".into(),
+    ] {
+        let mut substituted = input.clone();
+        let Basis::Independent { sol, glm, .. } = &mut substituted.concepts[0].names[0].basis
+        else {
+            unreachable!()
+        };
+        edit(sol, glm);
+        assert!(build(&source, substituted).is_err());
+    }
     let mut disagreement = input.clone();
     let Basis::Independent { glm, .. } = &mut disagreement.concepts[0].names[0].basis else {
         unreachable!()
