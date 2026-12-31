@@ -29,6 +29,19 @@ pub(in crate::graph) fn cue(word: &str) -> Option<Detail> {
 }
 
 impl Claim {
+    pub(in crate::graph) fn clear_scope(lower: &str) -> bool {
+        ![
+            "n't",
+            "n’t",
+            "cannot",
+            "with the exception of",
+            "neither ",
+            "nor ",
+        ]
+        .iter()
+        .any(|cue| lower.contains(cue))
+    }
+
     pub(super) fn ordered(spans: &[Evidence]) -> Result<()> {
         ensure!(
             spans.iter().all(|e| !e.quote.trim().is_empty())
@@ -41,10 +54,15 @@ impl Claim {
     }
 
     pub(in crate::graph) fn check_support(&self, source: &Source) -> Result<()> {
-        let [p] = self.predicate.as_slice() else {
-            bail!("compound predicate requires scope review")
-        };
+        let p = self.predicate.first().context("missing predicate")?;
         let unit = source.unit(&p.unit)?;
+        if unit.pieces.len() > 1 && self.relation == Relation::Sign {
+            return crate::graph::shadow::check_continuation(source, &unit, self);
+        }
+        ensure!(
+            self.predicate.len() == 1,
+            "compound predicate requires scope review"
+        );
         ensure!(
             unit.scoped && unit.unresolved.is_empty(),
             "unresolved governing scope"
@@ -106,16 +124,7 @@ impl Claim {
             conditions::check(self, source, &unit, index, sentence, &lower)?;
         }
         ensure!(
-            ![
-                "n't",
-                "n’t",
-                "cannot",
-                "with the exception of",
-                "neither ",
-                "nor "
-            ]
-            .iter()
-            .any(|cue| lower.contains(cue)),
+            Self::clear_scope(&lower),
             "unresolved negation or exception requires scope review"
         );
         let predicate = p.quote.to_ascii_lowercase();

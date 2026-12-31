@@ -18,6 +18,7 @@ mod disposition;
 pub(crate) use disposition::adjudicate;
 use disposition::{Audit, Reason, Report, compare};
 
+mod partial;
 mod replay;
 #[cfg(test)]
 pub(super) use replay::fixture;
@@ -312,8 +313,47 @@ struct Attribute {
     value: Value,
     evidence: Value,
 }
+impl Proposal {
+    fn normalize(self, w: &Window) -> Result<(String, Claim)> {
+        let (subject, object) = self.edge.endpoints()?;
+        let mut qs = vec![];
+        for Attribute {
+            target,
+            kind,
+            value,
+            evidence,
+        } in self.qualifiers
+        {
+            let mut detail = json!({"kind":kind});
+            if !value.is_null() {
+                detail["value"] = value;
+            }
+            qs.push(json!({"target":target,"detail":detail,"evidence":w.spans(&evidence)?}));
+        }
+        let predicate = w.spans(&self.predicate)?;
+        let object = w.spans(object)?;
+        let subject = w.spans(subject)?;
+        ensure!(
+            predicate
+                .iter()
+                .chain(&object)
+                .chain(&subject)
+                .any(|s| s.unit == w.parts["target"].unit.id),
+            "claim outside target"
+        );
+        let claim: Claim = serde_json::from_value(
+            json!({"subject":subject,"predicate":predicate,"relation":self.edge.relation,"object":object,"qualifiers":qs}),
+        )?;
+        Ok((claim.validate(w.source)?, claim))
+    }
+}
+
 type Entries = BTreeMap<String, Value>;
 impl Reading {
+    fn parse(data: &Value, w: &Window) -> Result<Report> {
+        ensure!(conforms(data, w.schema()), "answer violates reader grammar");
+        Self::deserialize(data)?.normalize(w)
+    }
     fn normalize(self, w: &Window) -> Result<Report> {
         ensure!(
             self.none == self.claims.is_empty() && self.none == (self.reason != Reason::Claims),
@@ -335,42 +375,8 @@ impl Reading {
                 json!({"change":spans}),
             );
         }
-        for Proposal {
-            edge,
-            predicate,
-            qualifiers,
-        } in self.claims
-        {
-            let (subject, object) = edge.endpoints()?;
-            let mut qs = vec![];
-            for Attribute {
-                target,
-                kind,
-                value,
-                evidence,
-            } in qualifiers
-            {
-                let mut detail = json!({"kind":kind});
-                if !value.is_null() {
-                    detail["value"] = value;
-                }
-                qs.push(json!({"target":target,"detail":detail,"evidence":w.spans(&evidence)?}));
-            }
-            let predicate = w.spans(&predicate)?;
-            let object = w.spans(object)?;
-            let subject = w.spans(subject)?;
-            ensure!(
-                predicate
-                    .iter()
-                    .chain(&object)
-                    .chain(&subject)
-                    .any(|s| s.unit == *unit),
-                "claim outside target"
-            );
-            let claim: Claim = serde_json::from_value(
-                json!({"subject":subject,"predicate":predicate,"relation":edge.relation,"object":object,"qualifiers":qs}),
-            )?;
-            let id = claim.validate(w.source)?;
+        for proposal in self.claims {
+            let (id, claim) = proposal.normalize(w)?;
             ensure!(
                 out.insert(id.clone(), serde_json::to_value(&claim)?)
                     .is_none(),
@@ -425,8 +431,13 @@ struct Receipt {
     #[serde(deserialize_with = "super::unique::parse")]
     message: Value,
 }
+enum Decoded {
+    Completed(Report),
+    Partial(partial::Partial),
+}
+
 impl Receipt {
-    fn decode(&self, w: &Window, expected: &Binding) -> Result<Report> {
+    fn decode(&self, w: &Window, expected: &Binding) -> Result<Decoded> {
         ensure!(&self.binding == expected, "stale reading binding");
         let msg = &self.message;
         ensure!(
@@ -436,16 +447,16 @@ impl Receipt {
                 && msg["errorMessage"].is_null(),
             "wrong or incomplete actual model"
         );
-        let data = if w.frozen_yield {
-            replay::frozen_result(msg)?
-        } else {
-            std::borrow::Cow::Owned(transport::result(msg)?)
-        };
-        ensure!(
-            conforms(&data, w.schema()),
-            "answer violates reader grammar"
-        );
-        Reading::deserialize(data.as_ref())?.normalize(w)
+        if w.frozen_yield {
+            return Reading::parse(replay::frozen_result(msg)?.as_ref(), w).map(Decoded::Completed);
+        }
+        let data = transport::result(msg)?;
+        match Reading::parse(&data, w) {
+            Ok(report) => Ok(Decoded::Completed(report)),
+            Err(error) => partial::Partial::isolate(data, w, &error)
+                .map(Decoded::Partial)
+                .ok_or(error),
+        }
     }
 }
 
