@@ -56,13 +56,7 @@ impl Claim {
     pub(in crate::graph) fn check_support(&self, source: &Source) -> Result<()> {
         let p = self.predicate.first().context("missing predicate")?;
         let unit = source.unit(&p.unit)?;
-        if unit.pieces.len() > 1 && self.relation == Relation::Sign {
-            return crate::graph::shadow::check_continuation(source, &unit, self);
-        }
-        ensure!(
-            self.predicate.len() == 1,
-            "compound predicate requires scope review"
-        );
+        let continued_sign = unit.pieces.len() > 1 && self.relation == Relation::Sign;
         ensure!(
             unit.scoped && unit.unresolved.is_empty(),
             "unresolved governing scope"
@@ -77,6 +71,28 @@ impl Claim {
             })
             .context("missing governing piece")?;
         let piece = &unit.pieces[index];
+        // Do not diagnose a broken local clause when the assertion itself
+        // crosses the break. Otherwise report role and cue errors first.
+        if continued_sign
+            && (self.predicate.len() != 1
+                || self
+                    .subject
+                    .iter()
+                    .chain(&self.object)
+                    .chain(self.qualifiers.iter().flat_map(|q| &q.evidence))
+                    .any(|e| {
+                        e.unit != p.unit
+                            || e.span.scan != p.span.scan
+                            || e.span.start < piece.span.start
+                            || e.span.end > piece.span.end
+                    }))
+        {
+            return crate::graph::shadow::check_continuation(source, &unit, self);
+        }
+        ensure!(
+            self.predicate.len() == 1,
+            "compound predicate requires scope review"
+        );
         let text = source.quote(piece.span)?;
         let before = p.span.start - piece.span.start;
         let after = p.span.end - piece.span.start;
@@ -416,6 +432,9 @@ impl Claim {
                     "qualifier outside governing sentence"
                 ),
             }
+        }
+        if continued_sign {
+            crate::graph::shadow::check_continuation(source, &unit, self)?;
         }
         Ok(())
     }
