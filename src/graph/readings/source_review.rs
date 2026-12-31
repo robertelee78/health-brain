@@ -6,7 +6,7 @@ use super::*;
 
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
-pub(super) const METHOD: &str = "independent_source:1";
+pub(in crate::graph) const METHOD: &str = "independent_source:1";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)

@@ -38,6 +38,8 @@ pub(crate) struct Args {
     /// Reject a rebuild that would change this citation revision.
     #[arg(long)]
     expect: Option<String>,
+    #[command(flatten)]
+    actions: super::identity::Actions,
 }
 
 fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -377,7 +379,18 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
     })
 }
 
+mod projection;
+
 pub(crate) fn run(args: Args) -> Result<()> {
     let source = Source::open(&args.file)?;
-    crate::emit(&rebuild(&source, &args)?)
+    ensure!(
+        !args.actions.requested() || args.expect.is_some(),
+        "lookup requires --expect with the frozen evidence revision"
+    );
+    let snapshot = rebuild(&source, &args)?;
+    if args.actions.requested() {
+        projection::mount(&source, snapshot)?.run(source, args.actions)
+    } else {
+        crate::emit(&snapshot)
+    }
 }

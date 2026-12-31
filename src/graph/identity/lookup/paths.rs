@@ -19,6 +19,8 @@ struct Case {
     unsupported: bool,
     hits: Vec<Expected>,
     uncertainties: BTreeSet<String>,
+    #[serde(default)]
+    patterns: BTreeSet<String>,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,12 +89,19 @@ pub(in crate::graph::identity) fn check_paths(report: &Report, cases: Value) -> 
             expand(report, action.expand)?.validate(&report.editions)?;
             notices.insert(action.expand.to_owned());
         }
-        let passed = expected == actual && notices == case.uncertainties;
+        let patterns: BTreeSet<_> = result.patterns.keys().map(|s| (*s).to_owned()).collect();
+        let passed =
+            expected == actual && notices == case.uncertainties && patterns == case.patterns;
         failed += usize::from(!passed);
-        results.insert(question,json!({"passed":passed,"missing":expected.difference(&actual).collect::<Vec<_>>(),
+        results.insert(
+            question,
+            json!({"passed":passed,"missing":expected.difference(&actual).collect::<Vec<_>>(),
             "unexpected":actual.difference(&expected).collect::<Vec<_>>(),
             "missing_uncertainties":case.uncertainties.difference(&notices).collect::<Vec<_>>(),
-            "unexpected_uncertainties":notices.difference(&case.uncertainties).collect::<Vec<_>>() }));
+            "unexpected_uncertainties":notices.difference(&case.uncertainties).collect::<Vec<_>>(),
+            "missing_patterns":case.patterns.difference(&patterns).collect::<Vec<_>>(),
+            "unexpected_patterns":patterns.difference(&case.patterns).collect::<Vec<_>>() }),
+        );
     }
     Ok(json!({"method":"reviewed_lookup_paths:1","failed":failed,"questions":results}))
 }

@@ -52,7 +52,40 @@ fn args(ledger: &Path) -> Args {
         previous: None,
         revision: None,
         expect: None,
+        actions: Default::default(),
     }
+}
+
+#[test]
+fn lookup_projection_requires_all_article_units_and_independent_reviews() -> Result<()> {
+    let source = source()?;
+    source.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article',key))",
+        [],
+    )?;
+    let dir = tempfile::tempdir()?;
+    let ledger = dir.path();
+    readings::fixture(&source, ledger, 0, &sequence(), None)?;
+    readings::fixture(&source, ledger, 1, &outcome(), None)?;
+    let mut request = args(ledger);
+    let full = rebuild(&source, &request)?;
+    assert!(
+        projection::mount(&source, full)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("independent source")
+    );
+    request.unit.truncate(1);
+    let scoped = rebuild(&source, &request)?;
+    assert!(
+        projection::mount(&source, scoped)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("missing governing")
+    );
+    Ok(())
 }
 
 #[test]

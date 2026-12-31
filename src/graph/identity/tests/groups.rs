@@ -202,6 +202,25 @@ fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<
 }
 
 #[test]
+fn partial_lookup_does_not_assert_a_sequence() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(dir.path(), "Croup shows cough. Croup presents with fever.")?;
+    let a = f.review("Croup", "sign", "shows", "cough", json!([]))?;
+    let b=f.add(json!({"subject":[f.at("Croup",f.text.rfind("Croup").unwrap())],
+        "predicate":[f.cite("presents with")],"relation":"sign","object":[f.cite("fever")],"qualifiers":[]}))?;
+    f.mount()?;
+    let mut report = run(f.root, &f.input)?;
+    report
+        .patterns
+        .insert("ordered".into(), json!({"kind":"sequence","members":[a,b]}));
+    let single = serde_json::to_value(lookup::search(&report, "cough")?)?;
+    assert!(single.get("patterns").is_none());
+    let both = serde_json::to_value(lookup::search(&report, "Croup")?)?;
+    assert_eq!(both["patterns"]["ordered"]["members"], json!([a, b]));
+    Ok(())
+}
+
+#[test]
 fn care_lookup_retains_the_exact_step_for_a_linked_stop_condition() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut f = Fixture::new(
