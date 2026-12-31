@@ -1,0 +1,372 @@
+use super::*;
+use std::{fs, process::Command};
+
+fn source() -> Result<Source> {
+    let db = rusqlite::Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE page(scan,body); CREATE TABLE evidence(kind,key,record);")?;
+    for (scan, id, text) in [
+        (1, "a", "X is a symptom of Y. Then Z is a symptom of Y."),
+        (2, "b", "A results in B."),
+    ] {
+        db.execute("INSERT INTO page VALUES(?,?)", (scan, text))?;
+        let unit = json!({"id":id,"path":[id],"role":"text","unresolved":[],"scoped":true,
+            "pieces":[{"passage":id,"segment":1,"span":{"scan":scan,"start":0,"end":text.len()}}]});
+        db.execute(
+            "INSERT INTO evidence VALUES('unit',?,?)",
+            (id, unit.to_string()),
+        )?;
+    }
+    Ok(Source {
+        db,
+        revision: "source".into(),
+    })
+}
+
+fn cite(quote: &str, occurrence: u8) -> Value {
+    json!([{"where":"target","quote":quote,"occurrence":occurrence}])
+}
+fn answer(edge: Value, predicate: &str) -> Value {
+    json!({"reason":"claims","none":false,"flags":[],"changes":[],"patterns":[],
+        "claims":[{"edge":edge,"predicate":cite(predicate,1),"qualifiers":[]}]})
+}
+fn sequence() -> Value {
+    let mut a = answer(
+        json!({"relation":"sign","from_condition":cite("Y",1),"to_sign":cite("X",1)}),
+        "is a symptom of",
+    );
+    a["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"sign","from_condition":cite("Y",2),"to_sign":cite("Z",1)},"predicate":cite("is a symptom of",2),"qualifiers":[]}));
+    a["patterns"] = json!([{"kind":"sequence","indices":[0,1],"membership":cite("Then",1),"order":cite("Then",1)}]);
+    a
+}
+fn outcome() -> Value {
+    answer(
+        json!({"relation":"outcome","from_condition":cite("A",1),"to_result":cite("B",1)}),
+        "results in",
+    )
+}
+fn args(ledger: &Path) -> Args {
+    Args {
+        file: PathBuf::new(),
+        ledger: ledger.into(),
+        unit: vec!["a".into(), "b".into()],
+        previous: None,
+        revision: None,
+        expect: None,
+    }
+}
+
+#[test]
+fn dependencies_bind_before_review_and_invalidate_only_their_closure() -> Result<()> {
+    let source = source()?;
+    let tmp = tempfile::tempdir()?;
+    let ledger = tmp.path();
+    let mut deps = json!({
+        "heading":{"kind":"header","revision":"p1","units":[],"requires":[]},
+        "page":{"kind":"reference","revision":"p2","units":[],"requires":["heading"]},
+        "alias":{"kind":"identity","revision":"p3","units":[],"requires":["page"]},
+        "rule":{"kind":"rule","revision":"p4","units":[],"requires":["alias"]},
+        "article":{"kind":"context","revision":"p5","units":["a"],"requires":["rule"]}
+    });
+    let set = |d: &Value| fs::write(ledger.join("dependencies.json"), d.to_string());
+    set(&deps)?;
+    readings::fixture(&source, ledger, 0, &sequence(), None)?;
+    readings::fixture(&source, ledger, 1, &outcome(), None)?;
+    let mut request = args(ledger);
+    let old = rebuild(&source, &request)?;
+    request.unit.reverse();
+    assert_eq!(
+        serde_json::to_vec(&old)?,
+        serde_json::to_vec(&rebuild(&source, &request)?)?
+    );
+    let units = source.units()?;
+    let mut outside = deps.clone();
+    outside["other"] = json!({"kind":"header","revision":"unrelated","units":["b"],"requires":[]});
+    let mut only_a = args(ledger);
+    only_a.unit.truncate(1);
+    let scoped = rebuild(&source, &only_a)?;
+    set(&outside)?;
+    assert_eq!(
+        rebuild(&source, &only_a)?.evidence_revision,
+        scoped.evidence_revision
+    );
+    for key in ["heading", "page", "alias", "rule", "article"] {
+        let mut changed = deps.clone();
+        changed[key]["revision"] = json!("new");
+        set(&changed)?;
+        let inputs = Dependencies::load(ledger, &units)?;
+        assert!(readings::replay(&source, &units, 0, ledger, &inputs, None).is_err());
+        let (stable, _) = readings::replay(&source, &units, 1, ledger, &inputs, None)?;
+        assert!(stable == old.manifest.reviews["b"]);
+    }
+    deps["alias"]["requires"] = json!(["missing"]);
+    set(&deps)?;
+    assert!(Dependencies::load(ledger, &units).is_err());
+    fs::remove_file(ledger.join("dependencies.json"))?;
+    assert!(rebuild(&source, &request).is_err());
+    Ok(())
+}
+
+#[test]
+fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Result<()> {
+    let source = source()?;
+    let tmp = tempfile::tempdir()?;
+    let ledger = tmp.path();
+    let mut origin = Contract::current()?;
+    let def = &mut origin.contract["definitions"][0];
+    origin.instructions =
+        origin
+            .instructions
+            .replacen(def["meaning"].as_str().unwrap(), "Old sign meaning", 1);
+    def["meaning"] = json!("Old sign meaning");
+    origin.digest = digest(&serde_json::to_vec(&origin.contract)?);
+    let mut old = Manifest {
+        source_revision: source.revision.clone(),
+        registry: origin.digest.clone(),
+        policy: readings::policy(),
+        contracts: BTreeMap::new(),
+        dependencies: Dependencies::default(),
+        reviews: BTreeMap::new(),
+        records: BTreeMap::new(),
+        index: BTreeMap::new(),
+    };
+    for (i, id, answer) in [(0, "a", sequence()), (1, "b", outcome())] {
+        let (proof, entries) = readings::fixture(&source, ledger, i, &answer, Some(&origin))?;
+        old.insert(id, proof, entries)?;
+    }
+    let units = source.units()?;
+    let replay = |i, id: &str| {
+        readings::replay(
+            &source,
+            &units,
+            i,
+            ledger,
+            &old.dependencies,
+            Some((&origin, &old.reviews[id])),
+        )
+    };
+    assert!(
+        replay(0, "a")
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed definition: sign")
+    );
+    let (stable, entries) = replay(1, "b")?;
+    assert!(stable == old.reviews["b"]);
+    assert_ne!(stable.contract, registry::pin());
+    let mut current = Manifest {
+        source_revision: source.revision.clone(),
+        registry: registry::pin().into(),
+        policy: readings::policy(),
+        contracts: BTreeMap::new(),
+        dependencies: Dependencies::default(),
+        reviews: BTreeMap::new(),
+        records: BTreeMap::new(),
+        index: BTreeMap::new(),
+    };
+    current.insert("b", stable, entries)?;
+    let invalid = impact(&old, &current);
+    assert_eq!(invalid.reviews, BTreeSet::from(["a"]));
+    assert_eq!(invalid.proofs.len(), 1);
+    assert_eq!(invalid.records.len(), 3);
+    assert_eq!(invalid.index["to_sign"]["a"].len(), 2);
+    assert!(!invalid.index.contains_key("to_result"));
+    old.contracts.insert(origin.digest.clone(), origin);
+    let mut request = args(ledger);
+    let path = ledger.join("old.json");
+    let previous = Snapshot {
+        evidence_revision: revision(&old)?,
+        manifest: old,
+    };
+    fs::write(&path, serde_json::to_vec(&previous)?)?;
+    request.previous = Some(path);
+    request.revision = Some(previous.evidence_revision.clone());
+    assert!(rebuild(&source, &request).is_err());
+    fs::rename(ledger.join(digest(b"a")), ledger.join("retained"))?;
+    readings::fixture(&source, ledger, 0, &sequence(), None)?;
+    let rebuilt = rebuild(&source, &request)?;
+    assert_ne!(rebuilt.evidence_revision, previous.evidence_revision);
+    assert_eq!(rebuilt.manifest.registry, registry::pin());
+    assert!(rebuilt.manifest.reviews["b"] == previous.manifest.reviews["b"]);
+    assert_eq!(rebuilt.manifest.index, previous.manifest.index);
+    request.expect = request.revision.clone();
+    assert!(rebuild(&source, &request).is_err());
+    request.expect = None;
+    request.revision = Some("not-the-pin".into());
+    assert!(rebuild(&source, &request).is_err());
+    Ok(())
+}
+
+#[test]
+fn ordered_anchors_survive_editorial_and_processing_changes() -> Result<()> {
+    let source = source()?;
+    let collect = |answer: &Value| -> Result<_> {
+        let tmp = tempfile::tempdir()?;
+        let ledger = tmp.path();
+        let (_, entries) = readings::fixture(&source, ledger, 0, answer, None)?;
+        let file = ledger.join(digest(b"a")).join("gpt.json");
+        let mut receipt: Value = load(&file)?;
+        receipt["message"]["timestamp"] = json!(99);
+        fs::write(file, receipt.to_string())?;
+        let (proof, after) = readings::replay(
+            &source,
+            &source.units()?,
+            0,
+            ledger,
+            &Dependencies::default(),
+            None,
+        )?;
+        assert_eq!(entries, after);
+        Ok((proof, after))
+    };
+    let mut a = sequence();
+    let (first, entries) = collect(&a)?;
+    a["claims"].as_array_mut().unwrap().reverse();
+    a["patterns"][0]["indices"] = json!([1, 0]);
+    let (second, shuffled) = collect(&a)?;
+    assert!(first != second);
+    assert_eq!(entries, shuffled);
+    a["patterns"][0]["indices"] = json!([0, 1]);
+    let (_, reversed) = collect(&a)?;
+    assert_ne!(entries, reversed);
+    assert_eq!(
+        entries.keys().filter(|k| reversed.contains_key(*k)).count(),
+        2
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires HB_BOOK and HB_CLI; controlled receipts only"]
+fn book_cli() -> Result<()> {
+    let cli = std::env::var_os("HB_CLI").context("HB_CLI")?;
+    let book = std::env::var_os("HB_BOOK").context("HB_BOOK")?;
+    let tmp = tempfile::tempdir()?;
+    let ledger = tmp.path();
+    let a =
+        "home-physician:1892:u:06b42c3c61e9d5c6a2986a913df79deb1f21c809ef9dac1c3ab3f4ebbb0290cf";
+    let b =
+        "home-physician:1892:u:1a6c04c0446e50f3150aa8d5a737866ea73c4e5616c7f063d02f321b5fc855ec";
+    let invoke = |cmd: &str, args: &[&str], success: bool| -> Result<Value> {
+        let out = Command::new(&cli)
+            .arg(cmd)
+            .arg(&book)
+            .arg("--ledger")
+            .arg(ledger)
+            .args(args)
+            .output()?;
+        assert_eq!(
+            out.status.success(),
+            success,
+            "{} {}",
+            String::from_utf8_lossy(&out.stderr),
+            String::from_utf8_lossy(&out.stdout)
+        );
+        if out.stdout.is_empty() {
+            return Ok(Value::Null);
+        }
+        Ok(serde_json::from_slice(&out.stdout)?)
+    };
+    let mut sign = answer(
+        json!({"relation":"sign","from_condition":cite("a fracture of the thigh",2),"to_sign":cite("the position of the foot",1)}),
+        "A characteristic sign of",
+    );
+    sign["claims"][0]["qualifiers"] = json!([{"target":"claim","kind":"characteristic","value":null,"evidence":cite("characteristic",1)}]);
+    let result = answer(
+        json!({"relation":"outcome","from_condition":cite("The dislocation",1),"to_result":cite("the displacement of the head of the bone upward and forward, so that it rests in the groin",1)}),
+        "results in",
+    );
+    for (id, data) in [(a, sign), (b, result)] {
+        let binding = invoke("readings", &["--unit", id, "--bindings"], true)?;
+        let dir = Path::new(binding["directory"].as_str().unwrap());
+        fs::create_dir(dir)?;
+        for (family, binding) in binding["bindings"].as_object().unwrap() {
+            let answer = if id == a && family == "glm" {
+                json!({"reason":"no_relevant_assertion","none":true,"flags":[],"changes":[],"claims":[],"patterns":[]})
+            } else {
+                data.clone()
+            };
+            fs::write(dir.join(format!("{family}.started")), binding.to_string())?;
+            fs::write(dir.join(format!("{family}.json")),json!({"binding":binding,"message":{"role":"assistant","provider":binding["provider"],"model":binding["model"],"stopReason":"toolUse","content":[{"type":"toolCall","name":"yield","arguments":{"data":answer}}]}}).to_string())?;
+        }
+    }
+    let args = ["--unit", a, "--unit", b];
+    let pending = invoke("freeze", &args, false)?;
+    assert_eq!(pending["reusable"], json!([b]));
+    let card = invoke("adjudicate", &["--unit", a], true)?;
+    assert_eq!(card["context"].as_array().unwrap().len(), 15);
+    let evidence: Vec<_> = card["highlights"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| &v["citation"])
+        .collect();
+    let decision = ledger.join("decision");
+    fs::write(&decision,json!({"reviewer":"offline control","proof":card["proof"],"rationale":"Scan 883 names the sign, not its frequency.","evidence":evidence,"disposition":{"select":{"candidate":card["card"],"support":{"entailment":"Foot position is named a sign of thigh fracture.","qualifications":"Characteristic only."}}}}).to_string())?;
+    invoke(
+        "adjudicate",
+        &["--unit", a, "--decision", decision.to_str().unwrap()],
+        true,
+    )?;
+    let first = invoke("freeze", &args, true)?;
+    let rev = first["evidence_revision"].as_str().unwrap();
+    let second = invoke("freeze", &["--unit", b, "--unit", a, "--expect", rev], true)?;
+    assert_eq!(first, second);
+    let records = first["manifest"]["records"].as_object().unwrap();
+    assert_eq!(records.len(), 2);
+    for record in records.values() {
+        let v = &record["value"];
+        println!(
+            "{}: {}",
+            v["object"][0]["span"]["scan"], v["object"][0]["quote"]
+        );
+        assert_eq!(
+            v["object"][0]["span"]["scan"],
+            if v["relation"] == "sign" { 883 } else { 933 }
+        );
+    }
+    // A change to an actual adjudication changes its proof, not the claim.
+    let record = fs::read_dir(ledger.join(digest(a.as_bytes())).join("reviews"))?
+        .next()
+        .context("missing decision")??
+        .path();
+    let original = fs::read(&record)?;
+    let mut changed: Value = serde_json::from_slice(&original)?;
+    changed["decision"]["reviewer"] = json!("second offline reviewer");
+    fs::write(&record, changed.to_string())?;
+    let edited = invoke("freeze", &args, true)?;
+    assert_ne!(edited["evidence_revision"], first["evidence_revision"]);
+    assert_eq!(edited["manifest"]["index"], first["manifest"]["index"]);
+    for (id, original) in records {
+        assert_eq!(
+            edited["manifest"]["records"][id]["value"],
+            original["value"]
+        );
+    }
+    changed["decision"]["proof"] = json!("stale");
+    fs::write(&record, changed.to_string())?;
+    let stale_decision = invoke("freeze", &args, false)?;
+    assert_eq!(stale_decision["errors"][a], "stale review decision");
+    fs::write(&record, original)?;
+    let snapshot = ledger.join("previous");
+    fs::write(&snapshot, first.to_string())?;
+    fs::remove_file(ledger.join(digest(a.as_bytes())).join("gpt.started"))?;
+    let failed = invoke(
+        "freeze",
+        &[
+            "--unit",
+            a,
+            "--unit",
+            b,
+            "--previous",
+            snapshot.to_str().unwrap(),
+            "--revision",
+            rev,
+        ],
+        false,
+    )?;
+    assert_eq!(failed["invalidated"]["reviews"], json!([a]));
+    assert_eq!(failed["reusable"], json!([b]));
+    println!("{rev}: two identical rebuilds; stale start invalidates one review");
+    Ok(())
+}

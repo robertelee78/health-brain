@@ -229,8 +229,10 @@ pub(super) struct Comparison {
     pub(super) disputed: Entries,
     cards: BTreeMap<String, Card>,
     addition_proof: String,
-    human_adjudicated: Entries,
-    corroborated_corrections: Entries,
+    pub(super) human_adjudicated: Entries,
+    pub(super) corroborated_corrections: Entries,
+    #[serde(skip)]
+    pub(super) relations: BTreeSet<String>,
     blind: Option<Value>,
     wrong_labels: usize,
     missing_labels: usize,
@@ -253,6 +255,11 @@ pub(super) fn compare(unit: String, revision: String, reports: [Input; 2]) -> Co
         disputed: Entries::new(),
         cards: BTreeMap::new(),
         addition_proof: String::new(),
+        relations: left
+            .values()
+            .chain(right.values())
+            .filter_map(|entry| entry["relation"].as_str().map(str::to_owned))
+            .collect(),
         human_adjudicated: Entries::new(),
         corroborated_corrections: Entries::new(),
         blind: None,

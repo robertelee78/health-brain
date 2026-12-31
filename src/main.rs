@@ -76,6 +76,8 @@ enum Command {
     Identity(graph::identity::Args),
     /// Capture two independent readings, or compare frozen readings offline
     Readings(graph::readings::Args),
+    /// Replay complete unit ledgers offline and freeze revision-qualified evidence
+    Freeze(graph::freeze::Args),
     /// Show the next source dispute or record one evidence-backed decision
     Adjudicate(graph::cards::Args),
     /// Inspect reading links or table structure in source order
@@ -210,6 +212,7 @@ fn main() -> Result<()> {
         Command::Hints(args) => graph::hints::run(args),
         Command::Identity(args) => graph::identity::run(args),
         Command::Readings(args) => graph::readings::run(args),
+        Command::Freeze(args) => graph::freeze::run(args),
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
         Command::Shadow { db, output } => graph::shadow::run(&db, &output),

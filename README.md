@@ -300,6 +300,49 @@ or source uncertainty. Never retry. Keep the entire ledger immutable:
 `readings --require-complete` replays these records as well as any
 `decisions.json` map (card ID to rejection or uncertainty only).
 
+## Freeze and rebuild reviewed evidence offline
+
+```sh
+health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_A --unit UNIT_B > snapshot.json
+health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_B --unit UNIT_A --expect REVISION
+```
+
+Retain the first output's `evidence_revision` separately as `REVISION`.
+Cite a record by **that revision and its record ID**. `--expect` rejects a
+different snapshot. Keep the pinned database and immutable ledger with it:
+`freeze` never calls a reader, and always replays both receipts, attempts,
+checks, decisions and any blind round through `readings --require-complete`.
+Unit order does not matter. The manifest records the review scope, rules,
+family and relation registries, original bindings, audit, proof-backed
+records and endpoint-role index. It does not approve a whole edition.
+
+Before requesting bindings or collecting readings, put external revision
+pins in `DIRECTORY/dependencies.json` when a review depends on them. For
+example, a reference may rely on a separately reviewed table heading:
+
+```json
+{
+  "column": {"kind":"header","revision":"header-review-3","units":[],"requires":[]},
+  "folio": {"kind":"reference","revision":"reference-2","units":["UNIT_A"],"requires":["column"]}
+}
+```
+
+Use immutable revision IDs for `context`, `header`, `reference`, `identity`
+or `rule` inputs. `units` lists direct consumers; `requires` names other pins.
+Pins bind the full dependency chain but cannot add claims or verify links.
+Source article context and the compiled registry are always bound automatically.
+
+To rebuild the same scope against changed dependencies, add `--previous
+snapshot.json --revision REVISION` and write to a new file. A failed gate
+exits nonzero with errors, reusable units and affected old reviews, proofs,
+records and index postings, **not** a new revision. Preserve the old ledger;
+use fresh authorized readings for invalidated units in the new ledger. A
+definition-only change permits replay of unchanged reviews against their
+original registry and exact prompt if the grammar, constraints and every
+used definition still match. Rejected, proposed and blind readings count
+too. Keep the latest snapshot and pin for subsequent incremental rebuilds.
+Never treat an older citation as pointing at the new revision.
+
 ## Browse without loading the book into a prompt
 
 ```sh

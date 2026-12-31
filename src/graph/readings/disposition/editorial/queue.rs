@@ -83,16 +83,16 @@ impl Comparison {
 pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
     let source = Source::open(&args.file)?;
     let units = source.units()?;
+    let deps = Dependencies::load(&args.ledger, &units)?;
     let mut wanted: BTreeSet<_> = args.unit.iter().collect();
     let mut batch = vec![];
     for (i, u) in units.iter().enumerate() {
         if !wanted.remove(&u.id) {
             continue;
         }
-        let w = Window::new(&source, &units, i)?;
+        let w = Window::bound(&source, &units, i, &deps)?;
         let dir = args.ledger.join(digest(u.id.as_bytes()));
-        let mut c = Pair::new(&w, None)?.compare(&w, &dir)?;
-        c.review(&w, &dir)?;
+        let c = Pair::new(&w, None)?.review(&w, &dir)?;
         c.require(false)?;
         batch.push((w, dir, c));
     }

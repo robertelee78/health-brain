@@ -159,6 +159,12 @@ impl Comparison {
                 d.support(&serde_json::to_value(claim)?, support)?;
                 let card = self.cards.get_mut(id).unwrap();
                 card.correction = Some(key);
+                self.relations.insert(
+                    serde_json::to_value(claim.relation)?
+                        .as_str()
+                        .unwrap()
+                        .into(),
+                );
                 card.proposal = Some(d);
                 return Ok(());
             }
@@ -234,6 +240,7 @@ impl Comparison {
             "incomplete blind reading; never retry"
         );
         self.missing_labels += result.missing_labels;
+        self.relations.extend(result.relations);
         // Additional assertions are not a second route into the graph. Only
         // the frozen proposal can be admitted, never a near match or subset.
         for card in self.cards.values_mut() {

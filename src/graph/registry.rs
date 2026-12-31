@@ -138,7 +138,7 @@ impl Edge {
     }
 }
 
-fn contract() -> Value {
+pub(super) fn contract() -> Value {
     let templates: Vec<_>=DEFINITIONS.iter().map(|d|json!({"relation":d.relation,
         "parameters":{"role":[d.from,d.to],"unit":"edition unit ID"},"returns":"anchored claim in asserted direction"})).collect();
     let care: Vec<_> = DEFINITIONS

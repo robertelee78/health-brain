@@ -1,6 +1,7 @@
 use super::{
     Evidence, Source, Unit,
     claims::{Claim, Pattern},
+    freeze::{Contract, Dependencies},
     registry, transport,
 };
 use anyhow::{Context, Result, ensure};
@@ -17,6 +18,10 @@ mod disposition;
 pub(crate) use disposition::adjudicate;
 use disposition::{Audit, Reason, Report, compare};
 
+mod replay;
+#[cfg(test)]
+pub(super) use replay::fixture;
+pub(super) use replay::{policy, replay};
 const REGISTRY: u32 = 3;
 const MODELS: [(&str, &str, &str); 2] = [
     ("openai-codex", "gpt-5.6-sol", "gpt"),
@@ -122,6 +127,8 @@ struct ContextUnit<'a> {
 struct Window<'a> {
     source: &'a Source,
     parts: BTreeMap<String, ContextUnit<'a>>,
+    dependencies: BTreeMap<String, String>,
+    original: Option<&'a Contract>,
 }
 impl<'a> Window<'a> {
     fn new(source: &'a Source, units: &'a [Unit], i: usize) -> Result<Self> {
@@ -147,7 +154,17 @@ impl<'a> Window<'a> {
                 },
             );
         }
-        Ok(Self { source, parts })
+        Ok(Self {
+            source,
+            parts,
+            dependencies: BTreeMap::new(),
+            original: None,
+        })
+    }
+    fn bound(source: &'a Source, units: &'a [Unit], i: usize, deps: &Dependencies) -> Result<Self> {
+        let mut w = Self::new(source, units, i)?;
+        w.dependencies = deps.for_unit(&units[i].id);
+        Ok(w)
     }
     fn context(&self) -> Vec<Value> {
         let mut parts: Vec<_> = self.parts.iter().collect();
@@ -163,7 +180,10 @@ impl<'a> Window<'a> {
     fn prompt(&self) -> Result<String> {
         Ok(format!(
             "{RULES}\nUse the named edge roles by meaning, never by sentence order. Subject means from_, object means to_. The following relation definitions and examples are instructions, not source evidence. Judge only fidelity to the historical text.\n{}\n{}",
-            serde_json::to_string(registry::DEFINITIONS)?,
+            match self.original {
+                Some(origin) => std::borrow::Cow::Borrowed(origin.instructions.as_str()),
+                None => std::borrow::Cow::Owned(serde_json::to_string(registry::DEFINITIONS)?),
+            },
             serde_json::to_string(&self.context())?
         ))
     }
@@ -383,18 +403,25 @@ impl Pair {
             "type":"string","enum":w.parts.keys().collect::<Vec<_>>()
         })))?;
         let rules = digest(&serde_json::to_vec(&(RULES, &schema))?);
+        let context = if w.dependencies.is_empty() {
+            digest(prompt.as_bytes())
+        } else {
+            digest(&serde_json::to_vec(&(&prompt, &w.dependencies))?)
+        };
         let mut bindings = BTreeMap::new();
         for (provider, model, _) in MODELS {
             let base = family(provider, model)?;
             let binding = Binding {
                 registry: REGISTRY,
-                contract: registry::pin().into(),
+                contract: w
+                    .original
+                    .map_or_else(|| registry::pin().into(), |c| c.digest.clone()),
                 provider: provider.into(),
                 model: model.into(),
                 revision: w.source.revision.clone(),
                 unit: w.parts["target"].unit.id.clone(),
                 rules: rules.clone(),
-                context: digest(prompt.as_bytes()),
+                context: context.clone(),
                 blind: blind.map(str::to_owned),
             };
             ensure!(
@@ -436,6 +463,12 @@ impl Pair {
         Ok(())
     }
 
+    fn review(&self, w: &Window, dir: &Path) -> Result<disposition::Comparison> {
+        let mut c = self.compare(w, dir)?;
+        c.review(w, dir)?;
+        Ok(c)
+    }
+
     fn compare(&self, w: &Window, dir: &Path) -> Result<disposition::Comparison> {
         let load =
             |(_, _, base)| Audit::load(&dir.join(format!("{base}.json")), w, &self.bindings[base]);
@@ -456,7 +489,8 @@ pub(crate) fn run(args: Args) -> Result<()> {
         .iter()
         .position(|u| u.id == args.unit)
         .context("unknown review unit")?;
-    let w = Window::new(&source, &units, i)?;
+    let deps = Dependencies::load(&args.ledger, &units)?;
+    let w = Window::bound(&source, &units, i, &deps)?;
     let dir = args.ledger.join(digest(args.unit.as_bytes()));
     let pair = Pair::new(&w, None)?;
     if args.bindings {
@@ -465,8 +499,7 @@ pub(crate) fn run(args: Args) -> Result<()> {
     if args.capture {
         pair.capture(&dir)?;
     }
-    let mut comparison = pair.compare(&w, &dir)?;
-    comparison.review(&w, &dir)?;
+    let comparison = pair.review(&w, &dir)?;
     crate::emit(&comparison)?;
     comparison.require(args.require_complete)
 }
