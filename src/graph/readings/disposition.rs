@@ -70,6 +70,7 @@ impl Report {
 enum Outcome {
     Missing,
     Malformed { error: String },
+    Partial(partial::Partial),
     Completed { reason: Reason },
 }
 
@@ -83,6 +84,13 @@ pub(super) struct Audit {
 type Input = (Option<String>, Audit, Vec<Value>, Entries);
 
 impl Audit {
+    fn inspect(&self, index: usize) -> Result<Value> {
+        let Outcome::Partial(partial) = &self.outcome else {
+            anyhow::bail!("inspection requires a partial reading")
+        };
+        partial.inspect(index)
+    }
+
     pub(super) fn load(path: &Path, w: &Window, binding: &Binding) -> Result<Input> {
         let audit = |outcome| Audit {
             model: binding.model.clone(),
@@ -107,11 +115,17 @@ impl Audit {
             serde_json::from_slice::<Receipt>(&bytes)?.decode(w, binding)
         };
         Ok(match decode() {
-            Ok(Report {
+            Ok(Decoded::Completed(Report {
                 reason,
                 flags,
                 entries,
-            }) => (hash, audit(Outcome::Completed { reason }), flags, entries),
+            })) => (hash, audit(Outcome::Completed { reason }), flags, entries),
+            Ok(Decoded::Partial(partial)) => (
+                hash,
+                audit(Outcome::Partial(partial)),
+                vec![],
+                Entries::new(),
+            ),
             Err(e) => (
                 hash,
                 audit(Outcome::Malformed {

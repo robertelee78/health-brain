@@ -10,9 +10,12 @@ pub(crate) struct Args {
     pub(super) file: PathBuf,
     #[arg(long)]
     pub(super) ledger: PathBuf,
-    /// Repeat to prioritize risks across units. All initial readings must be complete.
+    /// Repeat to prioritize risks across complete units. Inspection requires one unit.
     #[arg(long, required = true)]
     pub(super) unit: Vec<String>,
+    /// Inspect one partial reading's original zero-based claim (e.g. glm:0), read-only.
+    #[arg(long, value_name = "FAMILY:INDEX", conflicts_with_all = ["decision", "addition", "capture"])]
+    pub(super) inspect: Option<String>,
     /// Record one decision for the displayed card (JSON).
     #[arg(long, conflicts_with_all=["addition","capture"])]
     pub(super) decision: Option<PathBuf>,

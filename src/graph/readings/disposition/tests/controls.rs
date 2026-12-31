@@ -1,6 +1,170 @@
 use super::*;
 
 #[test]
+fn partial_claims_keep_original_indices_and_never_match_a_completed_subset() -> Result<()> {
+    let source = fixture()?;
+    let clean = sign();
+    let good = &clean["claims"][0];
+    let mut grammar = good.clone();
+    grammar["qualifiers"] =
+        json!([{"kind":"degree","target":"object","evidence":good["predicate"]}]);
+    let mut ordinal = good.clone();
+    ordinal["predicate"][0]["occurrence"] = json!(2);
+    let mut mixed = sign();
+    mixed["claims"] = json!([grammar, good, ordinal]);
+    mixed["patterns"] = json!([{"kind":"sequence","indices":[1,2],"membership":[],"order":[]}]);
+    mixed["flags"] =
+        json!([{"kind":"missing_label","detail":"unclear","evidence":good["predicate"]}]);
+
+    let dir = tempfile::tempdir()?;
+    let c = replay(&source, dir.path(), [&mixed, &clean])?;
+    let audit = serde_json::to_value(&c.readings[0])?;
+    assert_eq!(audit["status"], "partial");
+    assert_eq!(audit["error"], "answer violates reader grammar");
+    assert_eq!(
+        audit["rejected"],
+        json!([{"index":0,"error":"claim violates reader grammar"},
+               {"index":2,"error":"quote not found verbatim"}])
+    );
+    assert_eq!(audit["deferred"]["patterns"], mixed["patterns"]);
+    assert_eq!(audit["deferred"]["flags"], mixed["flags"]);
+    let row = c.readings[0].inspect(1)?;
+    assert_eq!(audit["retained"], json!([row]));
+    assert_eq!(row["index"], 1);
+    assert_eq!(row["claim"]["subject"][0]["quote"], "Y");
+    assert_eq!(row["claim"]["subject"][0]["span"]["scan"], 1);
+    assert!(row["support_error"].is_null());
+    for index in [0, 2, 3] {
+        assert!(c.readings[0].inspect(index).is_err());
+    }
+    assert!(c.readings[1].inspect(0).is_err());
+    assert!(c.verified.is_empty());
+    assert_eq!(
+        c.disputed[row["id"].as_str().unwrap()],
+        json!([null, row["claim"]])
+    );
+    assert!(c.status == Status::Incomplete && c.require(false).is_err());
+    assert!(c.human_adjudicated.is_empty() && c.corroborated_corrections.is_empty());
+    assert!(c.addition_proof.is_empty() && c.missing_labels == 0);
+
+    let ledger = tempfile::tempdir()?;
+    let result = crate::graph::readings::fixture(&source, ledger.path(), 0, &mixed, None);
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("incomplete reading")
+    );
+    Ok(())
+}
+
+#[test]
+fn duplicates_reject_only_later_rows_and_bad_changes_defer_even_with_valid_claims() -> Result<()> {
+    let source = fixture()?;
+    let mut duplicate = sign();
+    let good = &duplicate["claims"][0];
+    duplicate["claims"] = json!([good, good]);
+    let mut change = sign();
+    change["changes"] = json!([[{"where":"target","quote":"invented","occurrence":1}]]);
+    let dir = tempfile::tempdir()?;
+    let c = replay(&source, dir.path(), [&duplicate, &change])?;
+    let audits = serde_json::to_value(&c.readings)?;
+    assert_eq!(audits[0]["error"], "duplicate claim");
+    assert_eq!(
+        audits[0]["rejected"],
+        json!([{"index":1,"error":"duplicate claim"}])
+    );
+    assert!(c.readings[0].inspect(1).is_err());
+    assert_eq!(audits[1]["error"], "quote not found verbatim");
+    assert_eq!(audits[1]["deferred"]["changes"], change["changes"]);
+    assert_eq!(audits[1]["rejected"], json!([]));
+    assert_eq!(c.readings[0].inspect(0)?, c.readings[1].inspect(0)?);
+    assert!(c.verified.is_empty() && c.disputed.is_empty() && c.cards.is_empty());
+    assert!(c.require(true).is_err());
+    Ok(())
+}
+
+#[test]
+fn partial_inspection_reports_support_failure_without_exposing_siblings() -> Result<()> {
+    let source = fixture()?;
+    source.db.execute_batch(
+        "UPDATE page SET body='X is a frequent sign of Y';
+         UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',25);",
+    )?;
+    let mut answer = sign();
+    let cite = |quote: &str| json!([{"where":"target","quote":quote,"occurrence":1}]);
+    let mut unsupported = answer["claims"][0].take();
+    unsupported["predicate"] = cite("is a frequent sign of");
+    let mut supported = unsupported.clone();
+    supported["qualifiers"] = json!([{"kind":"frequency","target":"claim","value":"frequent",
+        "evidence":cite("frequent")}]);
+    answer["claims"] = json!([unsupported, null, supported]);
+    let dir = tempfile::tempdir()?;
+    let c = replay(&source, dir.path(), [&answer, &Value::Null])?;
+    let row = c.readings[0].inspect(0)?;
+    assert!(row["support_error"].is_string());
+    assert_eq!(row.as_object().unwrap().len(), 4);
+    assert_eq!(row["claim"]["qualifiers"], json!([]));
+    assert!(c.readings[0].inspect(2)?["support_error"].is_null());
+    assert!(c.readings[1].inspect(0).is_err());
+    Ok(())
+}
+
+#[test]
+fn isolation_never_repairs_untrusted_or_frozen_receipts() -> Result<()> {
+    let source = fixture()?;
+    let units = source.units()?;
+    let mut w = Window::new(&source, &units, 0)?;
+    let (provider, model, family) = MODELS[0];
+    let mut mixed = sign();
+    mixed["claims"] = json!([mixed["claims"][0], null]);
+    let mut extra = mixed.clone();
+    extra["extra"] = json!(true);
+    let mut contradictory = mixed.clone();
+    contradictory["none"] = json!(true);
+    let mut missing = mixed.clone();
+    missing.as_object_mut().unwrap().remove("flags");
+    let mut wrong_type = mixed.clone();
+    wrong_type["patterns"] = json!({});
+    for bad in [extra, contradictory, missing, wrong_type] {
+        let dir = tempfile::tempdir()?;
+        let c = replay(&source, dir.path(), [&bad, &Value::Null])?;
+        assert!(matches!(c.readings[0].outcome, Outcome::Malformed { .. }));
+    }
+    for case in ["stale", "duplicate", "incomplete", "failed", "frozen"] {
+        w.frozen_yield = case == "frozen";
+        let pair = Pair::new(&w, None)?;
+        let binding = &pair.bindings[family];
+        let mut receipt_binding = serde_json::to_value(binding)?;
+        let mut message = transport::synthetic(provider, model, &mixed.to_string())?;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(format!("{family}.json"));
+        store(&path.with_extension("started"), binding)?;
+        match case {
+            "stale" => receipt_binding["revision"] = json!("stale"),
+            "duplicate" => {
+                message["content"][0]["text"] =
+                    json!(format!(r#"{{"none":false,{}"#, &mixed.to_string()[1..]));
+            }
+            "incomplete" => message["stopReason"] = json!("length"),
+            "failed" => store(&path.with_extension("failed"), &json!({}))?,
+            "frozen" => {
+                message["stopReason"] = json!("toolUse");
+                message["content"] =
+                    json!([{"type":"toolCall","name":"yield","arguments":{"data":mixed}}]);
+            }
+            _ => unreachable!(),
+        }
+        store(&path, &json!({"binding":receipt_binding,"message":message}))?;
+        let (_, audit, _, entries) = Audit::load(&path, &w, binding)?;
+        assert!(matches!(audit.outcome, Outcome::Malformed { .. }), "{case}");
+        assert!(entries.is_empty() && audit.inspect(0).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn one_authorized_family_gets_one_attempt_even_for_invalid_answers() -> Result<()> {
     let source = fixture()?;
     let units = source.units()?;

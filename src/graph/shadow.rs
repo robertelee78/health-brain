@@ -17,7 +17,7 @@ use std::{
 
 const INVENTORY: &[u8] = include_bytes!("../../benchmarks/1892/sections/inventory.json");
 const LOCK: &str = "cf2c12f506a967124b9609ed2eddb31a1aca0ed1061e5550fc7ee3dfe4e103e7";
-const RULES: &str = "shadow:2/structure:1/lexical:2/constructions:2/support:2";
+const RULES: &str = "shadow:3/structure:1/lexical:3/constructions:3/support:3";
 
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -109,8 +109,18 @@ fn occurrences<'a>(
     term: &'a str,
 ) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    text.match_indices(term).filter_map(move |(start, hit)| {
-        let end = start + hit.len();
+    let mut words = term.split_whitespace();
+    let first = words.next().expect("nonempty lexical form");
+    text.match_indices(first).filter_map(move |(start, hit)| {
+        let mut end = start + hit.len();
+        for next in words.clone() {
+            let rest = &text[end..];
+            let trimmed = rest.trim_start();
+            if trimmed.len() == rest.len() || !trimmed.starts_with(next) {
+                return None;
+            }
+            end = text.len() - trimmed.len() + next.len();
+        }
         (!text[..start].ends_with(word) && !text[end..].starts_with(word)).then_some(start..end)
     })
 }
@@ -124,7 +134,8 @@ fn decide<'a>(
     let coverage = source.evidence(&unit.id)?;
     source.verify(&coverage)?;
     let source_scalars = coverage.iter().map(|e| e.span.end - e.span.start).sum();
-    let text = source.text(unit)?.to_ascii_lowercase(); // byte offsets unchanged
+    let mut text = source.text(unit)?;
+    text.make_ascii_lowercase(); // byte offsets unchanged
     let mut candidates = Vec::new();
     let mut collect = |term: &str, method, locations| -> Result<()> {
         for range in occurrences(&text, term) {
@@ -147,7 +158,16 @@ fn decide<'a>(
     for (cue, _) in CONSTRUCTIONS {
         collect(cue, "predicate", None)?;
     }
-    let prediction = predict(source, unit, &text, &candidates)?;
+    let mut prediction = parse(source, unit, &text)?;
+    if let Prediction::Complete(claim) = &prediction {
+        if ambiguous_article(names, unit) {
+            prediction = Prediction::Escalated("ambiguous_name");
+        } else if claim.validate(source).is_err()
+            || (unit.pieces.len() == 1 && claim.check_support(source).is_err())
+        {
+            prediction = Prediction::Escalated("failed_claim_checks");
+        }
+    }
     Ok(Decision {
         split,
         unit,
@@ -163,14 +183,40 @@ fn decide<'a>(
     })
 }
 
-fn predict(
-    source: &Source,
-    unit: &Unit,
-    text: &str,
-    candidates: &[Candidate<'_>],
-) -> Result<Prediction> {
+// Parsing requires the exact article as the condition. Only competing article
+// destinations for that spelling count, never repeated subheadings.
+fn ambiguous_article(names: &Titles<'_>, unit: &Unit) -> bool {
+    names
+        .get(&unit.path[1].to_ascii_lowercase())
+        .is_some_and(|paths| paths.iter().filter(|p| p.len() == 2).nth(1).is_some())
+}
+
+// The whole-unit grammar is itself the continuation support check. Reconstruct
+// independently of the supplied claim, without calling check_support again.
+pub(super) fn check_continuation(source: &Source, unit: &Unit, claim: &Claim) -> Result<()> {
+    let mut text = source.text(unit)?;
+    text.make_ascii_lowercase();
+    ensure!(
+        matches!(parse(source, unit, &text)?, Prediction::Complete(expected) if &expected == claim),
+        "continuation needs an exact complete sign reading"
+    );
+    // Match titles()'s ASCII fold and distinct two-component paths without
+    // loading, sorting and indexing the whole edition for each reviewed claim.
+    let collision: bool = source.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM evidence WHERE kind='unit'
+          AND json_extract(record,'$.path[1]') = ?1 COLLATE NOCASE
+          AND (json_extract(record,'$.path[0]') != ?2
+            OR json_extract(record,'$.path[1]') != ?1))",
+        [&unit.path[1], &unit.path[0]],
+        |row| row.get(0),
+    )?;
+    ensure!(!collision, "ambiguous article for continued sign");
+    Ok(())
+}
+
+fn parse(source: &Source, unit: &Unit, text: &str) -> Result<Prediction> {
     use Prediction::*;
-    if !unit.scoped || !unit.unresolved.is_empty() || unit.pieces.len() != 1 {
+    if !unit.scoped || !unit.unresolved.is_empty() {
         return Ok(Escalated("unresolved_scope_or_continuation"));
     }
     let line = text.trim();
@@ -189,10 +235,12 @@ fn predict(
     if unit.role != "text" {
         return Ok(Escalated("unsupported_structure"));
     }
-    let mut predicates = candidates.iter().filter(|c| c.method == "predicate");
-    if predicates.next().is_none() {
+    let mut predicates = CONSTRUCTIONS.iter().flat_map(|&(term, inverse)| {
+        occurrences(text, term).map(move |range| (term, inverse, range))
+    });
+    let Some((construction, inverse, range)) = predicates.next() else {
         return Ok(Escalated("unsupported_construction"));
-    }
+    };
     if predicates.next().is_some() {
         return Ok(Escalated("multiple_predicates"));
     }
@@ -201,22 +249,25 @@ fn predict(
     };
     // Only consume an expression with two explicit endpoints and no residual
     // prose. An ambiguous title elsewhere in the article is not a failed parse.
-    let Some((left, rest)) = sentence.split_once(' ') else {
+    let offset = text.len() - text.trim_start().len();
+    let end = offset + sentence.len();
+    let before = &text[offset..range.start];
+    let after = &text[range.end..end];
+    if !before.ends_with(char::is_whitespace) || !after.starts_with(char::is_whitespace) {
+        return Ok(Escalated("uncovered_text"));
+    }
+    let Some((left, rest)) = before.split_once(char::is_whitespace) else {
         return Ok(Escalated("uncovered_text"));
     };
-    let Some((predicate, right)) = rest.rsplit_once(' ') else {
-        return Ok(Escalated("uncovered_text"));
-    };
-    let Some(&(construction, inverse)) = CONSTRUCTIONS.iter().find(|(s, _)| predicate.ends_with(s))
-    else {
-        return Ok(Escalated("uncovered_text"));
-    };
+    let start = range.start - rest.trim_start().len();
+    let right = after.trim_start();
     let (condition, sign) = if inverse {
         (right, left)
     } else {
         (left, right)
     };
     if !SIGNS.contains(&sign)
+        || condition.is_empty()
         || !condition.chars().all(char::is_alphabetic)
         || condition == sign
         || !unit
@@ -226,64 +277,64 @@ fn predict(
     {
         return Ok(Escalated("uncovered_text_or_role"));
     }
-    let offset = text.len() - text.trim_start().len();
+    // The grammar consumes every word except the endpoints as a predicate
+    // or modifier. A title that is itself a cue cannot silently lose its scope.
+    if cue(condition).is_some()
+        || matches!(condition, "neither" | "nor")
+        || !Claim::clear_scope(line)
+    {
+        return Ok(Escalated("failed_claim_checks"));
+    }
     let first = source.anchor(unit, offset..offset + left.len())?;
-    let end = offset + sentence.len();
     let last = source.anchor(unit, end - right.len()..end)?;
     let (subject, object) = if inverse {
         (last, first)
     } else {
         (first, last)
     };
-    // Distinct chapter/article destinations at the actual condition occurrence
-    // still require disambiguation. Repeated subheadings never establish identity.
-    if candidates.iter().any(|candidate| {
-        candidate.evidence == subject
-            && candidate.locations.is_some_and(|paths| {
-                let mut articles = paths.iter().filter(|path| path.len() == 2);
-                articles.next().is_some() && articles.next().is_some()
-            })
-    }) {
-        return Ok(Escalated("ambiguous_name"));
-    }
-    let start = offset + left.len() + 1;
-    let Some(qualifiers) = sign_qualifiers(source, unit, predicate, start, construction, inverse)?
+    let Some(qualifiers) = sign_qualifiers(
+        source,
+        unit,
+        &text[start..range.start],
+        start,
+        construction,
+        inverse,
+    )?
     else {
         return Ok(Escalated("uncovered_text_or_role"));
     };
     let claim = Claim {
         subject,
         relation: Relation::Sign,
-        predicate: source.anchor(unit, start..start + predicate.len())?,
+        predicate: source.anchor(unit, start..range.end)?,
         object,
         qualifiers,
     };
-    if claim
-        .validate(source)
-        .and_then(|_| claim.check_support(source))
-        .is_err()
-    {
-        return Ok(Escalated("failed_claim_checks"));
-    }
     Ok(Complete(claim))
 }
 
 fn sign_qualifiers(
     source: &Source,
     unit: &Unit,
-    predicate: &str,
+    prefix: &str,
     start: usize,
     construction: &str,
     inverse: bool,
 ) -> Result<Option<Vec<Qualifier>>> {
-    let prefix = &predicate[..predicate.len() - construction.len()];
-    let modifier = match (inverse, construction, prefix) {
-        (true, _, "is ") | (false, "presents with", "") => None,
-        (true, _, "may be ") | (false, "present with", "may ") => Some(("may", 0, true)),
-        (true, _, p) if p.starts_with("is ") && p.ends_with(' ') => {
-            Some((&p[3..p.len() - 1], 3, false))
+    let mut words = prefix.split_whitespace();
+    let pair = (words.next(), words.next());
+    if words.next().is_some() {
+        return Ok(None);
+    }
+    let modifier = match (inverse, construction, pair) {
+        (true, _, (Some("is"), None)) | (false, "presents with", (None, None)) => None,
+        (true, _, (Some("may"), Some("be"))) | (false, "present with", (Some("may"), None)) => {
+            Some(("may", 0, true))
         }
-        (false, "presents with", p) if p.ends_with(' ') => Some((&p[..p.len() - 1], 0, false)),
+        (true, _, (Some("is"), Some(word))) => {
+            Some((word, prefix.trim_end().len() - word.len(), false))
+        }
+        (false, "presents with", (Some(word), None)) => Some((word, 0, false)),
         _ => return Ok(None),
     };
     let mut qualifiers = Vec::new();
@@ -434,12 +485,25 @@ mod tests {
     }
 
     fn fixture(text: &str, role: &str, article: &str) -> Result<(Source, Unit)> {
+        pages(&[text], role, article)
+    }
+
+    fn pages(parts: &[&str], role: &str, article: &str) -> Result<(Source, Unit)> {
         let db = Connection::open_in_memory()?;
         db.execute_batch("CREATE TABLE page(scan,body); CREATE TABLE evidence(kind,key,record);")?;
-        db.execute("INSERT INTO page VALUES(1,?)", [format!("æ{text}")])?;
+        let mut pieces = Vec::new();
+        for (i, text) in parts.iter().enumerate() {
+            let scan = i + 1;
+            db.execute(
+                "INSERT INTO page VALUES(?,?)",
+                rusqlite::params![scan, format!("æ{text}")],
+            )?;
+            pieces.push(json!({"passage":format!("p{scan}"),"segment":1,
+                "span":{"scan":scan,"start":1,"end":1+text.chars().count()}}));
+        }
         let unit: Unit = serde_json::from_value(json!({
             "id":"u","role":role,"scoped":true,"unresolved":[],"path":["Chapter",article],
-            "pieces":[{"passage":"p","segment":1,"span":{"scan":1,"start":1,"end":1+text.chars().count()}}]
+            "pieces":pieces
         }))?;
         db.execute(
             "INSERT INTO evidence VALUES('unit','u',?)",
@@ -452,6 +516,134 @@ mod tests {
             },
             unit,
         ))
+    }
+
+    #[test]
+    fn every_word_boundary_can_continue_a_sign() -> Result<()> {
+        for sentence in [
+            "Fever is usually absent in croup.",
+            "Fever may be a symptom of croup.",
+            "Croup often presents with fever.",
+            "Croup may present with fever.",
+        ] {
+            for (at, _) in sentence.match_indices(' ') {
+                let (source, unit) =
+                    pages(&[&sentence[..at], &sentence[at + 1..]], "text", "Croup")?;
+                let names = titles(std::slice::from_ref(&unit));
+                let d = decide(&source, &unit, &names, "test")?;
+                let Prediction::Complete(c) = d.prediction else {
+                    panic!("{sentence} at {at}: {:?}", d.prediction);
+                };
+                assert!(c.subject[0].quote.eq_ignore_ascii_case("croup"));
+                assert!(c.object[0].quote.eq_ignore_ascii_case("fever"));
+                c.check_support(&source)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn split_cues_and_constructions_keep_raw_page_offsets() -> Result<()> {
+        let (source, unit) = pages(
+            &[
+                "\u{2003}Fever\tis",
+                "  usually\u{2002}absent",
+                "in\tCrôup.  ",
+            ],
+            "text",
+            "Crôup",
+        )?;
+        let names = titles(std::slice::from_ref(&unit));
+        let d = decide(&source, &unit, &names, "test")?;
+        let hit = d
+            .candidates
+            .iter()
+            .find(|c| c.method == "predicate")
+            .unwrap();
+        assert_eq!(hit.evidence[0].quote, "absent");
+        assert_eq!(hit.evidence[1].quote, "in");
+        let Prediction::Complete(mut c) = d.prediction else {
+            panic!("expected a qualified sign");
+        };
+        assert_eq!(c.object[0].span.start, 2);
+        assert_eq!(c.subject[0].quote, "Crôup");
+        assert_eq!(c.subject[0].span.scan, 3);
+        assert_eq!(c.predicate[0].quote, "is");
+        assert_eq!(c.predicate[1].quote, "  usually\u{2002}absent");
+        assert_eq!(c.predicate[2].quote, "in");
+        assert_eq!(c.qualifiers[0].evidence[0].quote, "usually");
+        assert_eq!(c.qualifiers[1].evidence[0].quote, "absent");
+        assert_eq!(c.qualifiers[1].evidence[0].span.start, 11);
+        c.check_support(&source)?;
+        let frequency = c.qualifiers.remove(0);
+        assert!(c.check_support(&source).is_err());
+        c.qualifiers[0] = frequency;
+        assert!(c.check_support(&source).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_local_predicate_does_not_hide_unread_continuation_prose() -> Result<()> {
+        let text = "Croup presents with fever.";
+        let (source, unit) = fixture(text, "text", "Croup")?;
+        let names = titles(std::slice::from_ref(&unit));
+        let Prediction::Complete(c) = decide(&source, &unit, &names, "test")?.prediction else {
+            panic!("expected a complete sign");
+        };
+        let (continued, _) = pages(&[text, "Except in infancy."], "text", "Croup")?;
+        c.validate(&continued)?;
+        assert!(c.check_support(&continued).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_or_ambiguous_continuations_stay_in_review() -> Result<()> {
+        for parts in [
+            ["Fever is usually absent", "in croup except in infancy."],
+            ["Croup presents with fever.", "Sometimes."],
+            ["Croup presents", "with fever. Croup presents with cough."],
+            ["Absent presents", "with rash."],
+        ] {
+            let article = if parts[0].starts_with("Absent") {
+                "Absent"
+            } else {
+                "Croup"
+            };
+            let (source, unit) = pages(&parts, "text", article)?;
+            let names = titles(std::slice::from_ref(&unit));
+            let d = decide(&source, &unit, &names, "test")?;
+            assert!(matches!(d.prediction, Prediction::Escalated(_)));
+            assert_eq!(d.coverage[1].quote, parts[1]);
+        }
+        let (source, mut unit) = pages(&["Croup presents", "with fever."], "text", "Croup")?;
+        let names = titles(std::slice::from_ref(&unit));
+        let Prediction::Complete(c) = decide(&source, &unit, &names, "test")?.prediction else {
+            panic!("expected a complete sign");
+        };
+        unit.unresolved.push("scope".into());
+        source.db.execute(
+            "UPDATE evidence SET record=?",
+            [serde_json::to_string(&unit)?],
+        )?;
+        let names = titles(std::slice::from_ref(&unit));
+        assert!(matches!(
+            decide(&source, &unit, &names, "test")?.prediction,
+            Prediction::Escalated(_)
+        ));
+        assert!(c.check_support(&source).is_err());
+        unit.unresolved.clear();
+        source.db.execute(
+            "UPDATE evidence SET record=?",
+            [serde_json::to_string(&unit)?],
+        )?;
+        unit.path[0] = "Other chapter".into();
+        unit.id = "other".into();
+        source.db.execute(
+            "INSERT INTO evidence VALUES('unit','other',?)",
+            [serde_json::to_string(&unit)?],
+        )?;
+        assert!(c.check_support(&source).is_err());
+        Ok(())
     }
 
     #[test]
