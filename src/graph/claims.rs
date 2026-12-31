@@ -18,7 +18,6 @@ macro_rules! vocabulary {
 vocabulary!(Target: Subject, Relation, Object, Claim);
 vocabulary!(Polarity: Positive, Negative);
 vocabulary!(Frequency: Always, Usual, Frequent, Sometimes, Rare, Never);
-vocabulary!(Degree: Slight, Moderate, Marked, Severe, Extreme, Greater, Lesser);
 vocabulary!(Modality: Asserted, Possible, Probable, Conditional, Recommended, Required, Forbidden, Uncertain);
 vocabulary!(AgeUnit: Day, Week, Month, Year);
 vocabulary!(PatternKind: Combination, Sequence);
@@ -42,7 +41,7 @@ pub(super) enum Detail {
     Polarity(Polarity),
     Frequency(Frequency),
     Characteristic,
-    Degree(Degree),
+    Degree,
     Modality(Modality),
     MinimumAge(Bound),
     MaximumAge(Bound),
@@ -241,7 +240,7 @@ impl Claim {
                 Detail::Polarity(_)
                     | Detail::Frequency(_)
                     | Detail::Characteristic
-                    | Detail::Degree(_)
+                    | Detail::Degree
                     | Detail::Modality(_)
                     | Detail::MinimumAge(_)
                     | Detail::MaximumAge(_)
@@ -321,6 +320,17 @@ pub(crate) fn inspect(source: &Source, path: &Path) -> Result<Proposals> {
 mod tests {
     use super::*;
     use crate::anchors::Slice;
+
+    #[test]
+    fn literal_degree_roundtrips_the_source_not_a_scale() {
+        let mut wire = serde_json::json!({"target":"object","detail":{"kind":"degree"},
+            "evidence":[{"revision":"r","unit":"u","span":{"scan":1,"start":0,"end":8},"quote":"enormous"}]});
+        let modifier: Qualifier = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(modifier.detail, Detail::Degree);
+        assert_eq!(serde_json::to_value(modifier).unwrap(), wire);
+        wire["detail"]["value"] = serde_json::json!("marked");
+        assert!(serde_json::from_value::<Qualifier>(wire).is_err());
+    }
 
     #[test]
     fn age_bound_needs_number_unit_and_direction() {

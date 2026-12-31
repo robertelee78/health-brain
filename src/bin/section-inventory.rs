@@ -10,6 +10,9 @@ use std::{
     path::PathBuf,
 };
 
+#[path = "section-inventory/reference.rs"]
+mod reference;
+
 const BOOK_1892: &str = "7f403803c114d3206af7ab254a21fa0686773839c02510ff4c45db02fa2b2d16";
 const SELECTION: &[u8] = include_bytes!("../../benchmarks/1892/sections/selection.json");
 const SCORING: &[u8] = include_bytes!("../../benchmarks/1892/sections/scoring.json");
@@ -27,6 +30,8 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Rebuild private question evidence from the edition. Prints counts and digest only.
+    Reference { seal: PathBuf },
     /// Print a newly resolved inventory for review, without overwriting the freeze.
     Resolve,
     /// Reject any difference from the frozen inventory, including missing context.
@@ -259,6 +264,9 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let db = Connection::open_with_flags(args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let inventory = resolve(&db, serde_json::from_slice(SELECTION)?)?;
+    if let Command::Reference { seal } = &args.command {
+        return reference::verify(&db, &inventory, &fs::read(seal)?);
+    }
     if matches!(args.command, Command::Resolve) {
         println!("{}", serde_json::to_string_pretty(&inventory)?);
         return Ok(());
