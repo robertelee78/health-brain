@@ -7,7 +7,7 @@ use super::*;
 mod temporal;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
-pub(in crate::graph) const METHOD: &str = "independent_source:3";
+pub(in crate::graph) const METHOD: &str = "independent_source:4";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)
@@ -65,9 +65,22 @@ struct Plan {
 }
 
 fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
-    let unit = w.parts["target"].unit;
+    let target = &w.parts["target"];
+    let unit = target.unit;
+    // A standalone label can be accounted for without assigning it to a
+    // medical subject. Never infer that a plate belongs to nearby prose.
+    let label = target.text.trim().trim_end_matches('.');
+    let standalone = matches!(unit.role.as_str(), "plate label" | "heading")
+        && !label.is_empty()
+        && unit
+            .path
+            .last()
+            .is_some_and(|name| name.eq_ignore_ascii_case(label));
     ensure!(
-        w.original.is_none() && !w.frozen_yield && unit.scoped && unit.unresolved.is_empty(),
+        w.original.is_none()
+            && !w.frozen_yield
+            && (unit.scoped || standalone)
+            && unit.unresolved.is_empty(),
         "source review requires resolved current scope"
     );
     for name in [
@@ -145,6 +158,18 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
         plan.obligations.iter().eq(d.decisions.keys()),
         "missing or extra source dispositions"
     );
+    if !w.parts["target"].unit.scoped {
+        ensure!(
+            d.claims.is_empty()
+                && d.patterns.is_empty()
+                && d.decisions.iter().all(|(k, v)| if k.starts_with("piece:") {
+                    matches!(v.disposition, Action::NoRelevantAssertion)
+                } else {
+                    matches!(v.disposition, Action::Rejected)
+                }),
+            "unscoped label may only be reviewed as non-assertive"
+        );
+    }
     let mut claims = BTreeMap::new();
     let mut orders = None;
     for c in d.claims.drain(..) {

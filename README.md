@@ -380,6 +380,8 @@ It returns the unit directory, article binding, source pieces, original
 attempts and required disposition keys. Use the original ledger: don't
 discard a failed reading. Do not mix this route with legacy editorial
 decisions or blind rounds. Resolve vocabulary gaps before proceeding.
+An unscoped plate label or heading matching its title can be independently
+reviewed as `no_relevant_assertion`. It cannot supply a medical claim.
 
 `temporal_candidates` proposes explicit “After …, … should be …” event
 orderings from the continuous text, retaining stated durations and “until”

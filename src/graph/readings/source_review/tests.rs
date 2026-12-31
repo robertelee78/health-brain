@@ -2,6 +2,35 @@ use super::*;
 use crate::graph::readings::tests::{fixture, sign};
 
 #[test]
+fn unscoped_label_can_be_reviewed_but_never_supplies_an_assertion() -> Result<()> {
+    let s = fixture()?;
+    s.db.execute("UPDATE page SET body='HEART.'", [])?;
+    s.db.execute("UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',6,'$.path',json_array('Atlas','Heart'),'$.role','plate label','$.scoped',json('false'))",[])?;
+    let dir = tempfile::tempdir()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let p = inventory(&pair, &w, dir.path())?;
+    let mut draft = json!({"binding":p.binding,"author":"A","claims":[],"patterns":[],"decisions":{"piece:0":{"disposition":"no_relevant_assertion","evidence":p.pieces,"rationale":"Only the illustration title"}}});
+    write(dir.path(), DRAFT, &draft)?;
+    let ready = plan(&pair, &w, dir.path())?;
+    assert!(project(&pair, &w, dir.path()).is_err());
+    write(
+        dir.path(),
+        CHECK,
+        &json!({"draft_sha256":ready["draft_sha256"],"reviewer":"B","findings":{"decision:piece:0":{"supported":true,"entailment":"Identifies an illustration only","qualifications":"No predicate","evidence":p.pieces}}}),
+    )?;
+    assert!(project(&pair, &w, dir.path())?.1.is_empty());
+    draft["decisions"]["piece:0"]["disposition"] = json!("source_indeterminate");
+    write(dir.path(), DRAFT, &draft)?;
+    assert!(plan(&pair, &w, dir.path()).is_err());
+    s.db.execute("UPDATE page SET body='ACHE!!'", [])?;
+    let changed = Window::new(&s, &units, 0)?;
+    assert!(inventory(&Pair::new(&changed, None)?, &changed, dir.path()).is_err());
+    Ok(())
+}
+
+#[test]
 fn reasons_keep_the_original_comparison_not_a_nearby_duplicate() -> Result<()> {
     use crate::graph::claims::{Detail, Qualifier, Relation, Target};
     let s = fixture()?;
