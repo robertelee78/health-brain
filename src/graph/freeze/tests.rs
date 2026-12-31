@@ -119,6 +119,18 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
             .replacen(def["meaning"].as_str().unwrap(), "Old sign meaning", 1);
     def["meaning"] = json!("Old sign meaning");
     origin.digest = digest(&serde_json::to_vec(&origin.contract)?);
+    let empty_dir = tempfile::tempdir()?;
+    let empty = json!({"claims":[],"patterns":[],"changes":[],"flags":[],"none":true,"reason":"no_relevant_assertion"});
+    let (proof, _) = readings::fixture(&source, empty_dir.path(), 0, &empty, Some(&origin))?;
+    let result = readings::replay(
+        &source,
+        &source.units()?,
+        0,
+        empty_dir.path(),
+        &Dependencies::default(),
+        Some((&origin, &proof)),
+    );
+    assert!(result.err().unwrap().to_string().contains("empty review"));
     let mut old = Manifest {
         source_revision: source.revision.clone(),
         registry: origin.digest.clone(),

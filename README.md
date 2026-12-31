@@ -340,7 +340,9 @@ use fresh authorized readings for invalidated units in the new ledger. A
 definition-only change permits replay of unchanged reviews against their
 original registry and exact prompt if the grammar, constraints and every
 used definition still match. Rejected, proposed and blind readings count
-too. Keep the latest snapshot and pin for subsequent incremental rebuilds.
+too. An empty review depends on all definitions: a broader meaning could
+make a previously irrelevant passage relevant. Keep the latest snapshot
+and pin for subsequent incremental rebuilds.
 Never treat an older citation as pointing at the new revision.
 
 ## Browse without loading the book into a prompt

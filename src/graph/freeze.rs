@@ -77,6 +77,12 @@ impl Contract {
         let old = defs.as_array().context("missing definitions")?;
         let new = active.as_array().context("missing active definitions")?;
         ensure!(old.len() == new.len(), "changed relation set");
+        // An empty review excludes the entire vocabulary. It cannot establish
+        // that the unit is still empty under a broader definition.
+        ensure!(
+            !relations.is_empty() || old == new,
+            "empty review needs reevaluation under changed definitions"
+        );
         for (before, after) in old.iter().zip(new) {
             ensure!(
                 before["relation"] == after["relation"]
@@ -350,13 +356,15 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
             }
         }
     }
-    ensure!(
-        manifest.records.values().all(|r| r
-            .requires
-            .iter()
-            .all(|id| manifest.records.contains_key(id))),
-        "dangling reviewed link"
-    );
+    for (id, record) in &manifest.records {
+        for key in &record.requires {
+            ensure!(
+                manifest.records.contains_key(key),
+                "dangling reviewed link {id} requires {key}; review units: {:?}",
+                record.proofs.keys()
+            );
+        }
+    }
     manifest.dependencies.scope(&manifest.reviews);
     let evidence_revision = revision(&manifest)?;
     ensure!(
