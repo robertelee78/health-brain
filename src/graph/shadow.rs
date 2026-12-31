@@ -17,7 +17,7 @@ use std::{
 
 const INVENTORY: &[u8] = include_bytes!("../../benchmarks/1892/sections/inventory.json");
 const LOCK: &str = "cf2c12f506a967124b9609ed2eddb31a1aca0ed1061e5550fc7ee3dfe4e103e7";
-const RULES: &str = "shadow:3/structure:1/lexical:3/constructions:3/support:3";
+const RULES: &str = "shadow:4/structure:1/lexical:3/constructions:3/support:4";
 
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -158,7 +158,7 @@ fn decide<'a>(
     for (cue, _) in CONSTRUCTIONS {
         collect(cue, "predicate", None)?;
     }
-    let mut prediction = parse(source, unit, &text)?;
+    let mut prediction = parse(source, unit, &text, 0)?;
     if let Prediction::Complete(claim) = &prediction {
         if ambiguous_article(names, unit) {
             prediction = Prediction::Escalated("ambiguous_name");
@@ -191,14 +191,24 @@ fn ambiguous_article(names: &Titles<'_>, unit: &Unit) -> bool {
         .is_some_and(|paths| paths.iter().filter(|p| p.len() == 2).nth(1).is_some())
 }
 
-// The whole-unit grammar is itself the continuation support check. Reconstruct
-// independently of the supplied claim, without calling check_support again.
+// One supported assertion does not discharge coverage of its siblings. Accept
+// independent sentences only when each restates both roles. A fragment such
+// as "Except in infancy." can still change the preceding assertion.
 pub(super) fn check_continuation(source: &Source, unit: &Unit, claim: &Claim) -> Result<()> {
     let mut text = source.text(unit)?;
     text.make_ascii_lowercase();
+    let mut offset = 0;
+    let mut found = false;
+    for sentence in text.trim_end().split_inclusive('.') {
+        let Prediction::Complete(expected) = parse(source, unit, sentence, offset)? else {
+            anyhow::bail!("unresolved continuation or governing restriction at byte {offset}");
+        };
+        found |= &expected == claim;
+        offset += sentence.len();
+    }
     ensure!(
-        matches!(parse(source, unit, &text)?, Prediction::Complete(expected) if &expected == claim),
-        "continuation needs an exact complete sign reading"
+        found,
+        "no matching sign with these roles, occurrences and qualifications"
     );
     // Match titles()'s ASCII fold and distinct two-component paths without
     // loading, sorting and indexing the whole edition for each reviewed claim.
@@ -214,7 +224,7 @@ pub(super) fn check_continuation(source: &Source, unit: &Unit, claim: &Claim) ->
     Ok(())
 }
 
-fn parse(source: &Source, unit: &Unit, text: &str) -> Result<Prediction> {
+fn parse(source: &Source, unit: &Unit, text: &str, base: usize) -> Result<Prediction> {
     use Prediction::*;
     if !unit.scoped || !unit.unresolved.is_empty() {
         return Ok(Escalated("unresolved_scope_or_continuation"));
@@ -285,8 +295,8 @@ fn parse(source: &Source, unit: &Unit, text: &str) -> Result<Prediction> {
     {
         return Ok(Escalated("failed_claim_checks"));
     }
-    let first = source.anchor(unit, offset..offset + left.len())?;
-    let last = source.anchor(unit, end - right.len()..end)?;
+    let first = source.anchor(unit, base + offset..base + offset + left.len())?;
+    let last = source.anchor(unit, base + end - right.len()..base + end)?;
     let (subject, object) = if inverse {
         (last, first)
     } else {
@@ -296,7 +306,7 @@ fn parse(source: &Source, unit: &Unit, text: &str) -> Result<Prediction> {
         source,
         unit,
         &text[start..range.start],
-        start,
+        base + start,
         construction,
         inverse,
     )?
@@ -306,7 +316,7 @@ fn parse(source: &Source, unit: &Unit, text: &str) -> Result<Prediction> {
     let claim = Claim {
         subject,
         relation: Relation::Sign,
-        predicate: source.anchor(unit, start..range.end)?,
+        predicate: source.anchor(unit, base + start..base + range.end)?,
         object,
         qualifiers,
     };
@@ -579,6 +589,58 @@ mod tests {
         assert!(c.check_support(&source).is_err());
         c.qualifiers[0] = frequency;
         assert!(c.check_support(&source).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn independent_signs_keep_their_occurrences_without_closing_the_unit() -> Result<()> {
+        let (source, unit) = pages(
+            &[
+                "Croup presents with fever.\u{2003}Fever is usually",
+                "absent in croup.",
+            ],
+            "text",
+            "Croup",
+        )?;
+        let names = titles(std::slice::from_ref(&unit));
+        let decision = decide(&source, &unit, &names, "test")?;
+        assert!(matches!(
+            decision.prediction,
+            Prediction::Escalated("multiple_predicates")
+        ));
+        let anchor = |start, end| source.anchor(&unit, start..end);
+        let sign = Claim {
+            subject: anchor(0, 5)?,
+            relation: Relation::Sign,
+            predicate: anchor(6, 19)?,
+            object: anchor(20, 25)?,
+            qualifiers: vec![],
+        };
+        sign.check_support(&source)?;
+        let text = source.text(&unit)?;
+        let at = text.find("Fever").unwrap();
+        let last = text.rfind("croup").unwrap();
+        let mut negative = Claim {
+            subject: anchor(last, last + 5)?,
+            relation: Relation::Sign,
+            predicate: anchor(at + 6, last - 1)?,
+            object: anchor(at, at + 5)?,
+            qualifiers: vec![
+                Qualifier {
+                    target: Target::Relation,
+                    detail: cue("usually").unwrap(),
+                    evidence: anchor(at + 9, at + 16)?,
+                },
+                Qualifier {
+                    target: Target::Relation,
+                    detail: cue("absent").unwrap(),
+                    evidence: anchor(at + 17, at + 23)?,
+                },
+            ],
+        };
+        negative.check_support(&source)?;
+        negative.object = sign.object;
+        assert!(negative.check_support(&source).is_err());
         Ok(())
     }
 
