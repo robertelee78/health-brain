@@ -183,9 +183,11 @@ fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<
         "qualifiers":[{"target":"claim","detail":{"kind":"polarity","value":"negative"},"evidence":[f.cite("lacks")]}]}))?;
     f.add(json!({"subject":[f.cite("Steam")],"relation":"treats_condition","predicate":[f.cite("treats")],
         "object":[f.at("Cold", f.text.rfind("Cold").unwrap())],"qualifiers":[]}))?;
-    f.add(json!({"subject":[f.cite("Rest")],"relation":"treats_condition",
+    f.add(
+        json!({"subject":[f.cite("Rest")],"relation":"treats_condition",
         "predicate":[f.at("treats",f.text.rfind("treats").unwrap())],
-        "object":[f.at("Ague",f.text.rfind("Ague").unwrap())],"qualifiers":[]}))?;
+        "object":[f.at("Ague",f.text.rfind("Ague").unwrap())],"qualifiers":[]}),
+    )?;
     f.mount()?;
     let groups = &f.lookup("cough")?["groups"];
     assert_eq!(groups["signs"].as_array().unwrap().len(), 2);
@@ -196,6 +198,54 @@ fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<
             .unwrap()
             .is_empty()
     );
+    Ok(())
+}
+
+#[test]
+fn care_lookup_retains_the_exact_step_for_a_linked_stop_condition() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "A dressing treats swelling. Apply the dressing on cloth. Stop the application when redness appears. Another dressing treats bruising.",
+    )?;
+    let course = f.review(
+        "A dressing",
+        "treats_condition",
+        "treats",
+        "swelling",
+        json!([]),
+    )?;
+    let step = f.review(
+        "the dressing",
+        "administration",
+        "Apply",
+        "on cloth",
+        json!([{"target":"claim","detail":{"kind":"applies_to","value":course},
+            "evidence":[f.cite("A dressing")]}]),
+    )?;
+    let stop = f.review(
+        "the application",
+        "stop_when",
+        "Stop",
+        "redness appears",
+        json!([{"target":"claim","detail":{"kind":"applies_to","value":step},
+            "evidence":[f.cite("Apply")]}]),
+    )?;
+    f.add(
+        json!({"subject":[f.cite("Another dressing")],"relation":"treats_condition",
+        "predicate":[f.at("treats",f.text.rfind("treats").unwrap())],
+        "object":[f.cite("bruising")],"qualifiers":[]}),
+    )?;
+    f.mount()?;
+    let result = f.lookup("swelling")?;
+    let hit = &result["groups"]["illness_care"][0];
+    assert_eq!(hit["restrictions"][&step]["object"][0], f.cite("on cloth"));
+    assert!(hit["restrictions"].get(&stop).is_none());
+    assert_eq!(
+        hit["step_restrictions"][&step][&stop]["object"][0],
+        f.cite("redness appears")
+    );
+    assert!(!f.lookup("bruising")?.to_string().contains(&stop));
     Ok(())
 }
 

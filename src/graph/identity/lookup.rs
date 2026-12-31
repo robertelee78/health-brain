@@ -241,6 +241,8 @@ struct Hit<'a> {
     matched_by: &'static str,
     claim: &'a Claim,
     restrictions: BTreeMap<&'a str, &'a Claim>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    step_restrictions: BTreeMap<&'a str, BTreeMap<&'a str, &'a Claim>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     via_signs: Vec<(&'a str, &'a str)>,
 }
@@ -280,6 +282,32 @@ fn matches(spans: &[Evidence], query: &str) -> bool {
     false
 }
 
+// Follow only reviewed applies_to edges in this edition. Group each attachment
+// under its immediate target: a stop condition on a step is not a stop
+// condition on the entire course or on another use of the same preparation.
+type Attachments<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a Claim>>;
+
+fn step_restrictions<'a>(
+    links: &Attachments<'a>,
+    revision: &'a str,
+    root: &'a str,
+) -> BTreeMap<&'a str, BTreeMap<&'a str, &'a Claim>> {
+    let mut linked = BTreeMap::new();
+    if let Some(direct) = links.get(&(revision, root)) {
+        let mut todo: Vec<_> = direct.keys().copied().collect();
+        while let Some(step) = todo.pop() {
+            if step != root
+                && let Some(children) = links.get(&(revision, step))
+                && let std::collections::btree_map::Entry::Vacant(entry) = linked.entry(step)
+            {
+                entry.insert(children.clone());
+                todo.extend(children.keys().copied());
+            }
+        }
+    }
+    linked
+}
+
 pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>> {
     let query = words(query);
     ensure!(!query.is_empty(), "lookup needs at least one word");
@@ -288,7 +316,7 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
     let mut direct = BTreeSet::new();
     let mut selected = BTreeSet::new();
     let mut endpoints = Vec::new();
-    let mut restrictions = BTreeMap::<_, BTreeMap<_, _>>::new();
+    let mut restrictions = Attachments::new();
     for rev in &report.snapshot {
         for (id, claim) in &report.editions[rev].claims {
             for q in &claim.qualifiers {
@@ -370,6 +398,7 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
             claim,
             via_signs,
             restrictions: restrictions.get(&(rev, id)).cloned().unwrap_or_default(),
+            step_restrictions: step_restrictions(&restrictions, rev, id),
         });
     }
     let mut navigation = BTreeMap::new();

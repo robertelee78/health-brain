@@ -227,6 +227,9 @@ Use `health-brain identity links.json --lookup fever` to search whole words
 in reviewed mentions. `groups` keeps signs, care subjects and named conditions
 separate. Each hit retains the original directed `claim`, matching `position`
 and registry `role`, edition revision, claim ID and `applies_to` restrictions.
+If a linked care step has its own restrictions, `step_restrictions` groups
+them under that step's claim ID. Keep each condition with its target. A
+shared name, neighboring sentence or page break never creates a link.
 `direct_relief` is not `associated_illness_care`: the latter cites the sign
 IDs and revisions in `via_signs`. Follow `navigation` for the reviewed links.
 Shared wording can find a mention but cannot establish identity. Hints and
