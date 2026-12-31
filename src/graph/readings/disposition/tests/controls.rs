@@ -1,6 +1,73 @@
 use super::*;
 
 #[test]
+fn one_authorized_family_gets_one_attempt_even_for_invalid_answers() -> Result<()> {
+    let source = fixture()?;
+    let units = source.units()?;
+    let w = Window::new(&source, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let mut bad = sign();
+    bad["claims"][0]["edge"]["relation"] = json!("unapproved_label");
+    let invalid = format!(" {bad}\n");
+    for (text, file) in [(invalid.as_str(), "glm.json"), ("{", "glm.failed")] {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let mut calls = 0;
+        let attempt = pair.capture_with(dir, Some("glm"), |provider, model, _, schema| {
+            calls += 1;
+            assert_eq!(family(provider, model)?, "glm");
+            assert_eq!(serde_json::from_str::<Value>(schema)?, *w.schema());
+            transport::synthetic(provider, model, text)
+        });
+        assert_eq!(attempt.is_err(), file == "glm.failed");
+        assert_eq!(calls, 1);
+        assert!(!dir.join("gpt.started").exists());
+        let receipt: Value = serde_json::from_slice(&fs::read(dir.join(file))?)?;
+        assert_eq!(receipt["message"]["content"][0]["text"], text);
+        assert_eq!(
+            receipt["binding"],
+            serde_json::to_value(&pair.bindings["glm"])?
+        );
+        let repeat = pair.capture_with(dir, Some("glm"), |_, _, _, _| panic!("retry"));
+        assert_eq!(repeat.is_err(), file == "glm.failed");
+        let comparison = pair.compare(&w, dir)?;
+        assert!(comparison.require(false).is_err());
+        assert!(matches!(comparison.readings[0].outcome, Outcome::Missing));
+        if file == "glm.json" {
+            assert!(matches!(
+                comparison.readings[1].outcome,
+                Outcome::Malformed { .. }
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_object_must_use_exact_reader_keys_and_qualifier_variants() -> Result<()> {
+    let source = fixture()?;
+    let mut data = sign();
+    let evidence = data["claims"][0]["predicate"].clone();
+    for q in [
+        json!({"kind":"degree","target":"object","evidence":evidence}),
+        json!({"kind":"applies_to","target":"claim","value":"external","evidence":evidence}),
+        json!({"kind":"degree","target":"object","value":null,"evidence":evidence,"extra":true}),
+        json!(["object", "degree", null, evidence]),
+    ] {
+        data["claims"][0]["qualifiers"] = json!([q]);
+        let tmp = tempfile::tempdir()?;
+        let c = replay(&source, tmp.path(), [&data, &data])?;
+        assert!(
+            c.readings
+                .iter()
+                .all(|r| matches!(r.outcome, Outcome::Malformed { .. }))
+        );
+        assert!(c.require(false).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn distant_governing_introduction_is_citable_but_neighboring_article_is_not() -> Result<()> {
     let source = fixture()?;
     source.db.execute_batch(
@@ -156,7 +223,7 @@ fn blind_receipt_is_not_an_initial_receipt_and_mismatch_is_terminal() -> Result<
         let file = blind.join(format!("{base}.json"));
         store(
             &file,
-            &json!({"binding":binding,"message":{"provider":provider,"model":model,"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","name":"yield","arguments":{"data":answer}}]}}),
+            &json!({"binding":binding,"message":transport::synthetic(provider, model, &answer.to_string())?}),
         )?;
         hashes.push(digest(&fs::read(file)?));
     }

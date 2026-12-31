@@ -2,7 +2,7 @@
 //! are the pinned edition, frozen section protocol and compiled contract.
 use super::{
     BOOK_1892, Evidence, Source, Unit,
-    claims::Claim,
+    claims::{Claim, Detail, Qualifier, Target, cue},
     registry::{self, Relation},
 };
 use anyhow::{Result, ensure};
@@ -17,7 +17,7 @@ use std::{
 
 const INVENTORY: &[u8] = include_bytes!("../../benchmarks/1892/sections/inventory.json");
 const LOCK: &str = "cf2c12f506a967124b9609ed2eddb31a1aca0ed1061e5550fc7ee3dfe4e103e7";
-const RULES: &str = "shadow:1/structure:1/lexical:1/constructions:1";
+const RULES: &str = "shadow:2/structure:1/lexical:2/constructions:2/support:2";
 
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -97,9 +97,11 @@ struct Cost {
 // medical classifications. The predicate supplies the role and direction.
 const SIGNS: &[&str] = &["hoarseness", "rash", "fever", "headache", "cough"];
 const CONSTRUCTIONS: &[(&str, bool)] = &[
-    ("is a symptom of", true),
-    ("is a sign of", true),
+    ("a symptom of", true),
+    ("a sign of", true),
+    ("absent in", true),
     ("presents with", false),
+    ("present with", false),
 ];
 
 fn occurrences<'a>(
@@ -168,12 +170,6 @@ fn predict(
     candidates: &[Candidate<'_>],
 ) -> Result<Prediction> {
     use Prediction::*;
-    if candidates
-        .iter()
-        .any(|c| c.locations.is_some_and(|paths| paths.len() > 1))
-    {
-        return Ok(Escalated("ambiguous_name"));
-    }
     if !unit.scoped || !unit.unresolved.is_empty() || unit.pieces.len() != 1 {
         return Ok(Escalated("unresolved_scope_or_continuation"));
     }
@@ -194,63 +190,129 @@ fn predict(
         return Ok(Escalated("unsupported_structure"));
     }
     let mut predicates = candidates.iter().filter(|c| c.method == "predicate");
-    let Some(predicate) = predicates.next() else {
+    if predicates.next().is_none() {
         return Ok(Escalated("unsupported_construction"));
-    };
+    }
     if predicates.next().is_some() {
         return Ok(Escalated("multiple_predicates"));
     }
     let Some(sentence) = line.strip_suffix('.') else {
         return Ok(Escalated("uncovered_text"));
     };
-    for &(cue, inverse) in CONSTRUCTIONS {
-        let Some((before, after)) = sentence.split_once(cue) else {
-            continue;
-        };
-        let (Some(left), Some(right)) = (before.strip_suffix(' '), after.strip_prefix(' ')) else {
-            continue;
-        };
-        let (condition, sign) = if inverse {
-            (right, left)
-        } else {
-            (left, right)
-        };
-        if !SIGNS.contains(&sign)
-            || !condition.chars().all(char::is_alphabetic)
-            || condition == sign
-            || !unit
-                .path
-                .get(1)
-                .is_some_and(|title| title.eq_ignore_ascii_case(condition))
-        {
-            return Ok(Escalated("uncovered_text_or_role"));
-        }
-        let offset = text.len() - text.trim_start().len();
-        let first = source.anchor(unit, offset..offset + left.len())?;
-        let end = offset + sentence.len();
-        let last = source.anchor(unit, end - right.len()..end)?;
-        let (subject, object) = if inverse {
-            (last, first)
-        } else {
-            (first, last)
-        };
-        let claim = Claim {
-            subject,
-            relation: Relation::Sign,
-            predicate: predicate.evidence.clone(),
-            object,
-            qualifiers: vec![],
-        };
-        if claim
-            .validate(source)
-            .and_then(|_| claim.check_support(source))
-            .is_err()
-        {
-            return Ok(Escalated("failed_claim_checks"));
-        }
-        return Ok(Complete(claim));
+    // Only consume an expression with two explicit endpoints and no residual
+    // prose. An ambiguous title elsewhere in the article is not a failed parse.
+    let Some((left, rest)) = sentence.split_once(' ') else {
+        return Ok(Escalated("uncovered_text"));
+    };
+    let Some((predicate, right)) = rest.rsplit_once(' ') else {
+        return Ok(Escalated("uncovered_text"));
+    };
+    let Some(&(construction, inverse)) = CONSTRUCTIONS.iter().find(|(s, _)| predicate.ends_with(s))
+    else {
+        return Ok(Escalated("uncovered_text"));
+    };
+    let (condition, sign) = if inverse {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    if !SIGNS.contains(&sign)
+        || !condition.chars().all(char::is_alphabetic)
+        || condition == sign
+        || !unit
+            .path
+            .get(1)
+            .is_some_and(|title| title.eq_ignore_ascii_case(condition))
+    {
+        return Ok(Escalated("uncovered_text_or_role"));
     }
-    Ok(Escalated("unsupported_construction"))
+    let offset = text.len() - text.trim_start().len();
+    let first = source.anchor(unit, offset..offset + left.len())?;
+    let end = offset + sentence.len();
+    let last = source.anchor(unit, end - right.len()..end)?;
+    let (subject, object) = if inverse {
+        (last, first)
+    } else {
+        (first, last)
+    };
+    // Distinct chapter/article destinations at the actual condition occurrence
+    // still require disambiguation. Repeated subheadings never establish identity.
+    if candidates.iter().any(|candidate| {
+        candidate.evidence == subject
+            && candidate.locations.is_some_and(|paths| {
+                let mut articles = paths.iter().filter(|path| path.len() == 2);
+                articles.next().is_some() && articles.next().is_some()
+            })
+    }) {
+        return Ok(Escalated("ambiguous_name"));
+    }
+    let start = offset + left.len() + 1;
+    let Some(qualifiers) = sign_qualifiers(source, unit, predicate, start, construction, inverse)?
+    else {
+        return Ok(Escalated("uncovered_text_or_role"));
+    };
+    let claim = Claim {
+        subject,
+        relation: Relation::Sign,
+        predicate: source.anchor(unit, start..start + predicate.len())?,
+        object,
+        qualifiers,
+    };
+    if claim
+        .validate(source)
+        .and_then(|_| claim.check_support(source))
+        .is_err()
+    {
+        return Ok(Escalated("failed_claim_checks"));
+    }
+    Ok(Complete(claim))
+}
+
+fn sign_qualifiers(
+    source: &Source,
+    unit: &Unit,
+    predicate: &str,
+    start: usize,
+    construction: &str,
+    inverse: bool,
+) -> Result<Option<Vec<Qualifier>>> {
+    let prefix = &predicate[..predicate.len() - construction.len()];
+    let modifier = match (inverse, construction, prefix) {
+        (true, _, "is ") | (false, "presents with", "") => None,
+        (true, _, "may be ") | (false, "present with", "may ") => Some(("may", 0, true)),
+        (true, _, p) if p.starts_with("is ") && p.ends_with(' ') => {
+            Some((&p[3..p.len() - 1], 3, false))
+        }
+        (false, "presents with", p) if p.ends_with(' ') => Some((&p[..p.len() - 1], 0, false)),
+        _ => return Ok(None),
+    };
+    let mut qualifiers = Vec::new();
+    let mut add = |detail, at: usize, word: &str| -> Result<()> {
+        qualifiers.push(Qualifier {
+            target: Target::Relation,
+            detail,
+            evidence: source.anchor(unit, start + at..start + at + word.len())?,
+        });
+        Ok(())
+    };
+    if let Some((word, at, modal)) = modifier {
+        let Some(detail) = cue(word) else {
+            return Ok(None);
+        };
+        // Reject adjectives in an adverb slot and send "never" (which may
+        // reverse a negative predicate) to review rather than losing polarity.
+        if !modal
+            && (!matches!(detail, Detail::Frequency(_))
+                || matches!(word, "usual" | "frequent" | "never"))
+        {
+            return Ok(None);
+        }
+        add(detail, at, word)?;
+    }
+    if construction == "absent in" {
+        add(cue("absent").expect("negative cue"), prefix.len(), "absent")?;
+    }
+    Ok(Some(qualifiers))
 }
 
 fn decisions<'a>(
@@ -406,6 +468,73 @@ mod tests {
     }
 
     #[test]
+    fn common_subheadings_do_not_veto_structural_or_explicit_readings() -> Result<()> {
+        for (text, role, article) in [
+            ("Symptoms", "heading", "Symptoms"),
+            ("Fever is a sign of croup.", "text", "Croup"),
+        ] {
+            let (source, unit) = fixture(text, role, article)?;
+            let (_, mut a) = fixture(text, role, article)?;
+            let (_, mut b) = fixture(text, role, article)?;
+            a.path = vec![
+                "A".into(),
+                "Other".into(),
+                if role == "heading" {
+                    "Symptoms".into()
+                } else {
+                    "Fever".into()
+                },
+            ];
+            b.path = a.path.clone();
+            b.path[0] = "B".into();
+            let units = [unit, a, b];
+            let names = titles(&units);
+            let d = decide(&source, &units[0], &names, "test")?;
+            assert!(
+                d.candidates
+                    .iter()
+                    .any(|c| c.locations.is_some_and(|p| p.len() > 1))
+            );
+            if role == "heading" {
+                assert_eq!(d.prediction, Prediction::Empty("standalone_section_label"));
+            } else {
+                assert!(matches!(d.prediction, Prediction::Complete(_)));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn qualified_signs_preserve_frequency_absence_and_possibility() -> Result<()> {
+        for (text, expected) in [
+            (
+                "Fever is usually absent in croup.",
+                vec!["usually", "absent"],
+            ),
+            ("Croup often presents with fever.", vec!["often"]),
+            ("Fever may be a symptom of croup.", vec!["may"]),
+            ("Croup may present with fever.", vec!["may"]),
+        ] {
+            let (source, unit) = fixture(text, "text", "Croup")?;
+            let names = titles(std::slice::from_ref(&unit));
+            let d = decide(&source, &unit, &names, "test")?;
+            let Prediction::Complete(c) = d.prediction else {
+                panic!("{text}: {:?}", d.prediction)
+            };
+            assert_eq!(c.subject[0].quote.to_ascii_lowercase(), "croup");
+            assert_eq!(
+                c.qualifiers
+                    .iter()
+                    .map(|q| q.evidence[0].quote.as_str())
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert!(c.qualifiers.iter().all(|q| q.target == Target::Relation));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn complete_sign_uses_occurrence_not_sentence_direction() -> Result<()> {
         for text in [
             "Hoarseness is a symptom of croup.",
@@ -442,7 +571,10 @@ mod tests {
             "Croup presents with cough and rash.",
             "Croup presents with cough. Except in infants.",
             "Croup presents with cough. Croup presents with rash.",
-            "Hoarseness is usually absent in croup.",
+            "Hoarseness is usually absent in croup except in infancy.",
+            "Croup possibly but not usually presents with cough.",
+            "Croup may presents with cough.",
+            "Hoarseness is never absent in croup.",
         ] {
             let (source, unit) = fixture(text, "text", "Croup")?;
             let names = titles(std::slice::from_ref(&unit));
