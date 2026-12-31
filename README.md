@@ -359,6 +359,34 @@ or source uncertainty. Never retry. Keep the entire ledger immutable:
 `readings --require-complete` replays these records as well as any
 `decisions.json` map (card ID to rejection or uncertainty only).
 
+### Review directly from the book, without inference
+
+For a new review use `readings BOOK --ledger DIRECTORY --unit UNIT_ID --source-plan`.
+It returns the unit directory, article binding, source pieces, original
+attempts and required disposition keys. Use the original ledger: don't
+discard a failed reading. Do not mix this route with legacy editorial
+decisions or blind rounds. Resolve vocabulary gaps before proceeding.
+
+1. In the unit directory, write `source-draft.json` with `binding`, `author`,
+   `claims` and `patterns` in the registry's normalized evidence format,
+   and `decisions` keyed by every obligation. Each decision needs
+   `rationale`, source `evidence`, and `disposition`: `{"include":["ID"]}`,
+   `"rejected"` (candidate only), `"no_relevant_assertion"` (empty piece
+   only), or `"source_indeterminate"`. Use IDs from `health-brain claims BOOK proposals.json`.
+   Cite each `piece:N` in full and include every record using it.
+2. Run `--source-plan` again. An independent editor checks the exact draft
+   against the entire article, not the first editor's reasoning alone. In
+   `source-check.json` record the returned `draft_sha256`, `reviewer` and
+   `findings` keyed by each record ID and `decision:KEY` for each decision.
+   Every finding requires `supported` (boolean), separate `entailment` and
+   `qualifications` explanations, and source `evidence` covering all roles.
+   Use stable editor identities. The ledger records attestations, not
+   authenticated signatures.
+3. `readings --require-complete` and `freeze` check both files offline.
+   Missing, changed, unsupported or self-approved material blocks closure.
+   Original attempts remain in the audit; only independently checked
+   records enter the scoped snapshot. This is not approval of the edition.
+
 ## Measure extraction before review
 
 Use private benchmark inputs only. The source reference, predictions and report

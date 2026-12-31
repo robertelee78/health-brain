@@ -50,6 +50,13 @@ pub(in crate::graph) fn replay(
     // eligible. Reconstruct its actual prompt, including blind rereads. Never
     // rewrite a receipt or accept a registry supplied by the receipt itself.
     if let Some((contract, proof)) = prior {
+        if proof.audit["method"] == source_review::METHOD {
+            ensure!(
+                source_review::present(&dir)?,
+                "missing independent source ledger"
+            );
+            return project(w, &dir);
+        }
         let base = MODELS[0].2;
         let start: Binding =
             serde_json::from_slice(&fs::read(dir.join(format!("{base}.started")))?)?;
@@ -75,6 +82,9 @@ pub(in crate::graph) fn replay(
 
 fn project(w: Window, dir: &Path) -> Result<(Proof, Entries)> {
     let pair = Pair::new(&w, None)?;
+    if source_review::present(dir)? {
+        return source_review::project(&pair, &w, dir);
+    }
     let c = pair.review(&w, dir)?;
     c.require(true)?;
     let proof = Proof {
