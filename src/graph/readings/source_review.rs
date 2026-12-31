@@ -310,4 +310,4 @@ fn verify(check: &Check, w: &Window, id: &str, spans: &[Evidence]) -> Result<()>
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

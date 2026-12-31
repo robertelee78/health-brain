@@ -37,6 +37,50 @@ fn offline_rebuild_replays_independent_empty_units_and_rejects_missing_check() -
     Ok(())
 }
 
+pub(in crate::graph) fn source_fixture(
+    source: &Source,
+    ledger: &Path,
+    i: usize,
+    answer: &Value,
+) -> Result<Entries> {
+    let units = source.units()?;
+    let w = Window::new(source, &units, i)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = ledger.join(digest(units[i].id.as_bytes()));
+    fs::create_dir(&dir)?;
+    let p = plan(&pair, &w, &dir)?;
+    let result = Reading::parse(answer, &w)?.entries;
+    let claims: Vec<_> = result
+        .iter()
+        .filter(|(id, _)| id.starts_with("claim:"))
+        .map(|(_, c)| c)
+        .collect();
+    let patterns: Vec<_> = result
+        .iter()
+        .filter(|(id, _)| id.starts_with("pattern:"))
+        .map(|(_, c)| c)
+        .collect();
+    let ids = result.keys().collect::<Vec<_>>();
+    let draft = json!({"binding":p["binding"],"author":"A","claims":claims,"patterns":patterns,
+        "decisions":{"piece:0":{"disposition":{"include":ids},"evidence":p["pieces"],"rationale":"Explicit assertion"}}});
+    write(&dir, DRAFT, &draft)?;
+    let mut findings = BTreeMap::new();
+    for id in result
+        .keys()
+        .map(String::as_str)
+        .chain(["decision:piece:0"])
+    {
+        findings.insert(id,json!({"supported":true,"entailment":"Explicit subject and object","qualifications":"Stated order preserved","evidence":p["pieces"]}));
+    }
+    let checked = plan(&pair, &w, &dir)?;
+    write(
+        &dir,
+        CHECK,
+        &json!({"draft_sha256":checked["draft_sha256"],"reviewer":"B","findings":findings}),
+    )?;
+    Ok(result)
+}
+
 fn write(dir: &Path, name: &str, value: &Value) -> Result<()> {
     fs::write(dir.join(name), serde_json::to_vec(value)?)?;
     Ok(())

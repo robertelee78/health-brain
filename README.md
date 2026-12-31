@@ -457,6 +457,15 @@ lookup. The resulting scope is not a whole-edition release.
 
 ## Freeze and rebuild reviewed evidence offline
 
+Use `freeze BOOK --ledger DIRECTORY --edition --coverage` to reconcile the
+ledger with **all source units**, not just those with review directories.
+Missing or stale reviews fail the command. With `--unit` instead of
+`--edition`, the same report describes only the requested scope.
+Counts separate independently adjudicated records from rejected candidates,
+source uncertainty, empty pieces and reader abstentions. `unclassified`
+means a decision without a validated relationship label. Coverage alone
+does not establish that independently required answers were retrieved.
+
 ```sh
 health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_A --unit UNIT_B > snapshot.json
 health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_B --unit UNIT_A --expect REVISION
