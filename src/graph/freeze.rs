@@ -27,8 +27,14 @@ pub(crate) struct Args {
     #[arg(long)]
     ledger: PathBuf,
     /// Explicit review scope. Repeat for more units, in any order.
-    #[arg(long, required = true)]
+    #[arg(long, required_unless_present = "edition", conflicts_with = "edition")]
     unit: Vec<String>,
+    /// Reconcile every unit in the pinned edition, never just the ledger directories.
+    #[arg(long)]
+    edition: bool,
+    /// Show reviewed dispositions by article and relation instead of the snapshot.
+    #[arg(long, conflicts_with_all=["lookup","expand","check_paths"])]
+    coverage: bool,
     /// Previously frozen snapshot for an incremental rebuild.
     #[arg(long, requires = "revision")]
     previous: Option<PathBuf>,
@@ -275,9 +281,19 @@ fn impact<'a>(old: &'a Manifest, new: &Manifest) -> Impact<'a> {
 
 fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
     let units = source.units()?;
-    let mut wanted: BTreeSet<_> = args.unit.iter().collect();
+    let mut wanted: BTreeSet<_> = if args.edition {
+        units.iter().map(|u| &u.id).collect()
+    } else {
+        args.unit.iter().collect()
+    };
     ensure!(
-        !wanted.is_empty() && wanted.len() == args.unit.len(),
+        !wanted.is_empty()
+            && wanted.len()
+                == if args.edition {
+                    units.len()
+                } else {
+                    args.unit.len()
+                },
         "empty or duplicate scope"
     );
     let mut previous = if let Some(path) = &args.previous {
@@ -312,6 +328,10 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
     let mut errors = BTreeMap::new();
     for (i, u) in units.iter().enumerate() {
         if !wanted.remove(&u.id) {
+            continue;
+        }
+        if (args.edition || args.coverage) && !readings::has_source_review(&args.ledger, &u.id)? {
+            errors.insert(&u.id, "missing independent source review".to_owned());
             continue;
         }
         let prior = if let Some(old) = &previous {
@@ -379,6 +399,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
     })
 }
 
+mod coverage;
 mod projection;
 
 pub(crate) fn run(args: Args) -> Result<()> {
@@ -388,7 +409,9 @@ pub(crate) fn run(args: Args) -> Result<()> {
         "lookup requires --expect with the frozen evidence revision"
     );
     let snapshot = rebuild(&source, &args)?;
-    if args.actions.requested() {
+    if args.coverage {
+        crate::emit(&coverage::report(&source, &snapshot, args.edition)?)
+    } else if args.actions.requested() {
         projection::mount(&source, snapshot)?.run(source, args.actions)
     } else {
         crate::emit(&snapshot)
