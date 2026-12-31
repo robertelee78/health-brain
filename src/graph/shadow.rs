@@ -363,7 +363,9 @@ fn protocol(path: Option<&Path>) -> Result<(Inventory, &'static str)> {
         return Ok((inventory, LOCK));
     };
     // Only article paths, split and unit coordinates. No questions or answer data.
-    const BLIND: &str = "5a02de93c4a041ebf9822aa1b0c4273cbe9331e399ed6339b703bfcb784d0e5c";
+    // The old #42 cohort is exposed. Replay its sealed outputs with benchmark;
+    // never present a v2 screen of it as a fresh first pass.
+    const BLIND: &str = "bad782e72178d57e9cb3fadf0667129e82198ef823dca5a34388c01c46ce8eb7";
     let bytes = std::fs::read(path)?;
     ensure!(digest(&bytes) == BLIND, "wrong blind inventory");
     ensure!(
