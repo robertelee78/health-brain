@@ -116,6 +116,10 @@ pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
         }
         let w = Window::bound(&source, &units, i, &deps)?;
         let dir = args.ledger.join(digest(u.id.as_bytes()));
+        ensure!(
+            args.queue || args.inspect.is_some() || !source_review::present(&dir)?,
+            "source review is read-only here; use readings --source-plan"
+        );
         let c = Pair::new(&w, None)?.review(&w, &dir)?;
         if let Some(selector) = &args.inspect {
             return c.inspect_partial(selector, &w);

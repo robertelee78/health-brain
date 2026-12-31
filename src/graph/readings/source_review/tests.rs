@@ -1,0 +1,133 @@
+use super::*;
+use crate::graph::readings::tests::{fixture, sign};
+
+#[test]
+fn offline_rebuild_replays_independent_empty_units_and_rejects_missing_check() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let ledger = tempfile::tempdir()?;
+    let dir = ledger.path().join(digest(b"u"));
+    fs::create_dir(&dir)?;
+    s.db.execute("UPDATE page SET body='Chapter heading    '", [])?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let p = plan(&pair, &w, &dir)?;
+    let evidence = &p["pieces"];
+    let proposal = json!({"binding":p["binding"],"author":"A","claims":[],"patterns":[],
+        "decisions":{"piece:0":{"disposition":"no_relevant_assertion","evidence":evidence,"rationale":"Heading only"}}});
+    write(&dir, DRAFT, &proposal)?;
+    let ready = plan(&pair, &w, &dir)?;
+    write(
+        &dir,
+        CHECK,
+        &json!({"draft_sha256":ready["draft_sha256"],"reviewer":"B",
+        "findings":{"decision:piece:0":{"supported":true,"entailment":"Only chapter label",
+        "qualifications":"No claims to qualify","evidence":evidence}}}),
+    )?;
+    let rebuild = || replay(&s, &units, 0, ledger.path(), &Dependencies::default(), None);
+    let (proof, entries) = rebuild()?;
+    assert!(entries.is_empty());
+    assert_eq!(proof.audit["method"], METHOD);
+    assert_eq!(
+        proof.audit["decisions"]["piece:0"]["disposition"],
+        "no_relevant_assertion"
+    );
+    fs::remove_file(dir.join(CHECK))?;
+    assert!(rebuild().is_err());
+    Ok(())
+}
+
+fn write(dir: &Path, name: &str, value: &Value) -> Result<()> {
+    fs::write(dir.join(name), serde_json::to_vec(value)?)?;
+    Ok(())
+}
+
+#[test]
+fn human_source_review_needs_independent_findings_for_every_role_and_piece() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let dir = tempfile::tempdir()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let p = plan(&pair, &w, dir.path())?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, claim) = entries.first_key_value().unwrap();
+    let evidence = s.evidence("u")?;
+    let mut proposal = json!({"binding":p["binding"],"author":"Ada","claims":[claim],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"rationale":"X is a symptom of Y","evidence":evidence}}});
+    let review = || project(&pair, &w, dir.path());
+    write(dir.path(), DRAFT, &proposal)?;
+    assert!(review().is_err());
+    let ready = plan(&pair, &w, dir.path())?;
+    let finding = json!({"supported":true,"entailment":"Y has the sign X","qualifications":"No restrictions stated","evidence":evidence});
+    let check = json!({"draft_sha256":ready["draft_sha256"],"reviewer":"Bea","findings":{(id):finding,"decision:piece:0":finding}});
+    write(dir.path(), CHECK, &check)?;
+    let (proof, records) = review()?;
+    assert_eq!(records[id]["subject"][0]["quote"], "Y");
+    assert_eq!(proof.audit["original"]["status"], "incomplete");
+    assert_eq!(proof.audit["human_adjudicated"][id], *claim);
+    assert!(
+        proof.audit["original"]["verified"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
+    for (field, value) in [
+        ("reviewer", json!(" ADA  ")),
+        ("draft_sha256", json!("stale")),
+        ("findings", json!({(id):finding})),
+    ] {
+        let mut bad = check.clone();
+        bad[field] = value;
+        write(dir.path(), CHECK, &bad)?;
+        assert!(review().is_err(), "{field}");
+    }
+    for (field, value) in [
+        ("supported", json!(false)),
+        ("evidence", claim["subject"].clone()),
+        ("qualifications", json!("")),
+    ] {
+        let mut bad = check.clone();
+        bad["findings"][id][field] = value;
+        write(dir.path(), CHECK, &bad)?;
+        assert!(review().is_err(), "{field}");
+    }
+    write(dir.path(), CHECK, &check)?;
+    proposal["decisions"]["piece:0"]["rationale"] = json!("different wording");
+    write(dir.path(), DRAFT, &proposal)?;
+    assert!(review().is_err());
+    for bad in [
+        json!({}),
+        json!({"piece:0":{"disposition":"no_relevant_assertion","evidence":evidence,"rationale":"absent"}}),
+    ] {
+        proposal["decisions"] = bad;
+        write(dir.path(), DRAFT, &proposal)?;
+        assert!(plan(&pair, &w, dir.path()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn partial_rows_and_deferred_dependencies_cannot_disappear() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let ledger = tempfile::tempdir()?;
+    let dir = ledger.path().join(digest(b"u"));
+    let mut answer = sign();
+    answer["claims"].as_array_mut().unwrap().push(json!({}));
+    answer["patterns"] = json!([{"indices":[0,1]}]);
+    assert!(super::super::fixture(&s, ledger.path(), 0, &answer, None).is_err());
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let p = inventory(&pair, &w, &dir)?;
+    for family in ["gpt", "glm"] {
+        for item in ["proposal:0", "rejected_row:1", "patterns:0"] {
+            assert!(p.obligations.contains(&format!("{family}:{item}")));
+        }
+    }
+    let proposal = json!({"author":"A","binding":p.binding,"claims":[],"patterns":[],"decisions":{"piece:0":{"disposition":"no_relevant_assertion","evidence":p.pieces,"rationale":"not relevant"}}});
+    write(&dir, DRAFT, &proposal)?;
+    assert!(plan(&pair, &w, &dir).is_err());
+    write(&dir, "flags.json", &json!({}))?;
+    assert!(inventory(&pair, &w, &dir).is_err());
+    Ok(())
+}
