@@ -1,5 +1,6 @@
 pub(crate) mod cards;
 pub(crate) mod claims;
+pub(crate) mod hints;
 pub(crate) mod identity;
 pub(crate) mod paths;
 pub(crate) mod readings;

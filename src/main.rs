@@ -70,6 +70,8 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Reconcile original discovery hints or find an exact modern alias
+    Hints(graph::hints::Args),
     /// Validate reviewed links or look up evidence grouped by contextual role
     Identity(graph::identity::Args),
     /// Capture two independent readings, or compare frozen readings offline
@@ -205,6 +207,7 @@ fn main() -> Result<()> {
         Command::Update { check } => install::update::update(check),
         Command::Uninstall { dry_run } => install::uninstall::uninstall(dry_run),
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
+        Command::Hints(args) => graph::hints::run(args),
         Command::Identity(args) => graph::identity::run(args),
         Command::Readings(args) => graph::readings::run(args),
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),

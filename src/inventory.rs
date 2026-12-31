@@ -71,7 +71,7 @@ pub struct Inputs {
     pub hints: Option<Source>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Source {
     pub path: PathBuf,
     pub bytes: usize,

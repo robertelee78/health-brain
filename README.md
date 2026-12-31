@@ -190,6 +190,29 @@ ingredient alone is not a scope target.
 Use `expected_benefit` for predictions and `reported_result` with cited
 attribution for observations. These are historical assertions, not instructions.
 
+## Audit discovery hints
+
+From the original bundle root, run `health-brain hints 1892-book.sqlite`
+(or specify `--root DIRECTORY`). This checks the original hints file against
+the edition inventory and emits the full ledger. Each set names the original
+passage and line; `modern` aliases, `ask` questions and the `gist` summary
+are numbered from **1 within each kind**, including repeats. `passage_aliases`
+is the separate reading-order map from original IDs to normalized units, not
+a list of units to rank.
+
+`health-brain hints 1892-book.sqlite --lookup "spasmodic croup"` shows only
+matching modern aliases (case-insensitive, whole term) with book-wide counts.
+A passage-only hit cannot rank a unit, even if there is just one. Neither
+aliases nor summaries are quotations, identity links or ingredient evidence.
+
+For reviewed discovery scope, add `--reviews FILE` with a JSON array. Each
+entry names `passage`, `kind`, `ordinal`, exact hint `text`, `reviewer`,
+`rationale` explaining why that hint applies to that unit, and `evidence`
+(an array of source spans as returned by `health-brain evidence`). Cite only
+the part of one unit belonging to this passage. Only the reviewer judges
+meaning; the command checks binding and provenance, not editorial judgment.
+A reviewed hit is still a search aid, never a source assertion.
+
 ## Compare reviewed mentions
 
 `health-brain identity links.json` takes a schema-1 document with `editions`,
