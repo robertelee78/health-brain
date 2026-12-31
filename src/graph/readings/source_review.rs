@@ -146,9 +146,21 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
         "missing or extra source dispositions"
     );
     let mut claims = BTreeMap::new();
+    let mut orders = None;
     for c in d.claims.drain(..) {
         let id = c.validate(w.source)?;
-        c.check_support(w.source)?;
+        if c.relation == registry::Relation::After && orders.is_none() {
+            orders = Some(temporal::extract(w)?);
+        }
+        // Replay every role and qualifier across page boundaries. The local
+        // checker sees only the predicate's piece and cannot attest a split
+        // sentence. Independent editorial findings are still mandatory.
+        if !orders
+            .as_ref()
+            .is_some_and(|candidates| candidates.contains(&c))
+        {
+            c.check_support(w.source)?;
+        }
         ensure!(
             c.predicate
                 .iter()

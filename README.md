@@ -385,6 +385,9 @@ decisions or blind rounds. Resolve vocabulary gaps before proceeding.
 orderings from the continuous text, retaining stated durations and “until”
 limits. These are drafts, not approvals. Check the referents and surrounding
 restrictions; no sentence or source piece is discharged by a match.
+For “After this … may be …” the preceding stage is a **proposed**
+antecedent, including its duration and endpoint. The alternatives remain
+together until an editor checks which instructions apply to each.
 
 1. In the unit directory, write `source-draft.json` with `binding`, `author`,
    `claims` and `patterns` in the registry's normalized evidence format,
