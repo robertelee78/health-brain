@@ -1,3 +1,4 @@
+pub(crate) mod cards;
 pub(crate) mod claims;
 pub(crate) mod identity;
 pub(crate) mod paths;

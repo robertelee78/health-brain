@@ -1,4 +1,7 @@
 use super::*;
+use crate::graph::{cards, unique::Unique};
+mod editorial;
+pub(crate) use editorial::adjudicate;
 
 #[cfg(test)]
 mod tests;
@@ -93,7 +96,16 @@ impl Audit {
             Err(e) => return Err(e.into()),
         };
         let hash = Some(digest(&bytes));
-        let decode = || serde_json::from_slice::<Receipt>(&bytes)?.decode(w, binding);
+        let decode = || {
+            let start: Binding = serde_json::from_slice(
+                &fs::read(path.with_extension("started")).context("missing attempt marker")?,
+            )?;
+            ensure!(
+                start == *binding && !path.with_extension("failed").try_exists()?,
+                "stale or failed attempt"
+            );
+            serde_json::from_slice::<Receipt>(&bytes)?.decode(w, binding)
+        };
         Ok(match decode() {
             Ok(Report {
                 reason,
@@ -152,10 +164,25 @@ struct Flag {
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Disposition {
     Rejected,
     SourceIndeterminate,
+    Select {
+        candidate: String,
+        support: Findings,
+    },
+    Correct {
+        claim: Claim,
+        support: Findings,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Findings {
+    entailment: String,
+    qualifications: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -174,6 +201,12 @@ struct Card {
     #[serde(skip_serializing_if = "String::is_empty")]
     proof: String,
     decision: Option<Decision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposal: Option<Decision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    correction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reproduced: Option<bool>,
 }
 
 #[derive(PartialEq, Serialize)]
@@ -195,6 +228,10 @@ pub(super) struct Comparison {
     pub(super) verified: Entries,
     pub(super) disputed: Entries,
     cards: BTreeMap<String, Card>,
+    addition_proof: String,
+    human_adjudicated: Entries,
+    corroborated_corrections: Entries,
+    blind: Option<Value>,
     wrong_labels: usize,
     missing_labels: usize,
     // Card IDs, not graph IDs. Expanding the decision reveals reason and source spans.
@@ -215,6 +252,10 @@ pub(super) fn compare(unit: String, revision: String, reports: [Input; 2]) -> Co
         verified: Entries::new(),
         disputed: Entries::new(),
         cards: BTreeMap::new(),
+        addition_proof: String::new(),
+        human_adjudicated: Entries::new(),
+        corroborated_corrections: Entries::new(),
+        blind: None,
         wrong_labels: 0,
         missing_labels: 0,
         uncertainty: vec![],
@@ -273,7 +314,11 @@ impl Comparison {
 
     pub(super) fn check_support(&mut self, source: &Source) -> Result<()> {
         let mut failures = vec![];
-        for (id, value) in &self.verified {
+        for (id, value) in self.verified.iter().chain(
+            self.disputed
+                .iter()
+                .map(|(k, pair)| (k, &pair[usize::from(pair[0].is_null())])),
+        ) {
             if id.starts_with("claim:") {
                 let claim = Claim::deserialize(value)?;
                 if let Err(error) = claim.check_support(source) {
@@ -333,7 +378,8 @@ impl Comparison {
         Ok(())
     }
 
-    pub(super) fn review(&mut self, source: &Source, dir: &Path) -> Result<()> {
+    pub(super) fn review(&mut self, w: &Window, dir: &Path) -> Result<()> {
+        let source = w.source;
         if !self
             .readings
             .iter()
@@ -360,35 +406,20 @@ impl Comparison {
         for id in affected {
             self.fail_check(&id, json!({"kind":"disputed_member"}))?;
         }
+        self.addition_proof = digest(&serde_json::to_vec(&(
+            "editorial-v1",
+            &self.unit,
+            &self.revision,
+            &self.inputs,
+            &self.cards,
+        ))?);
         for (id, card) in &mut self.cards {
-            card.proof = digest(&serde_json::to_vec(&(
-                &self.inputs,
-                id,
-                &card.reasons,
-                self.disputed.get(id),
-            ))?);
+            card.proof = digest(&serde_json::to_vec(&(&self.addition_proof, id))?);
         }
-        let path = dir.join("decisions.json");
-        if path.try_exists()? {
-            let decisions: BTreeMap<String, Decision> = serde_json::from_slice(&fs::read(path)?)?;
-            for (id, decision) in decisions {
-                let card = self.cards.get_mut(&id).context("unknown review card")?;
-                ensure!(
-                    !card.reasons.iter().any(|r| r["kind"] == "missing_label"),
-                    "missing label requires vocabulary revision and fresh readings"
-                );
-                ensure!(decision.proof == card.proof, "stale review decision");
-                ensure!(!decision.reviewer.trim().is_empty(), "missing reviewer");
-                verify(source, &self.unit, &decision.rationale, &decision.evidence)?;
-                if matches!(decision.disposition, Disposition::SourceIndeterminate) {
-                    self.uncertainty.push(id);
-                }
-                card.decision = Some(decision);
-            }
-        }
+        self.editorial(w, dir)?;
         self.status = if self.missing_labels > 0 {
             Status::VocabularyBlocked
-        } else if self.cards.values().any(|c| c.decision.is_none()) {
+        } else if self.cards.values().any(Card::pending) {
             Status::PendingReview
         } else if self.cards.is_empty()
             && self.readings.iter().all(|a| {

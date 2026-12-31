@@ -34,7 +34,7 @@ fn pair(text: &str, predicate: &str, qualifiers: Value, reverse: bool) -> Result
     let mut cmp = compare("u".into(), "r".into(), answers.map(Audit::claims));
     cmp.check_support(&source)?;
     let dir = tempfile::tempdir()?;
-    cmp.review(&source, dir.path())?;
+    cmp.review(&w, dir.path())?;
     let output = serde_json::to_value(&cmp)?;
     let proposal = cmp
         .verified

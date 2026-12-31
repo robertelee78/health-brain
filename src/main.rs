@@ -74,6 +74,8 @@ enum Command {
     Identity(graph::identity::Args),
     /// Capture two independent readings, or compare frozen readings offline
     Readings(graph::readings::Args),
+    /// Show the next source dispute or record one evidence-backed decision
+    Adjudicate(graph::cards::Args),
     /// Inspect reading links or table structure in source order
     Reading {
         file: PathBuf,
@@ -205,6 +207,7 @@ fn main() -> Result<()> {
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Identity(args) => graph::identity::run(args),
         Command::Readings(args) => graph::readings::run(args),
+        Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
         Command::Shadow { db, output } => graph::shadow::run(&db, &output),
         Command::Reading {

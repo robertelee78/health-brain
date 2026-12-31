@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::fmt;
 use std::io::{BufRead, BufReader, Seek, Write};
 use std::process::{Command, Stdio};
@@ -40,7 +41,13 @@ pub(super) fn request(provider: &str, model: &str, prompt: &str, schema: &str) -
     let mut child = Command::new("omp")
         .current_dir(dir.path())
         .args(["-p", "--model", &format!("{provider}/{model}")])
-        .args(["--thinking", "low", "--no-tools", "--no-session"])
+        .args([
+            "--thinking",
+            "low",
+            "--no-tools",
+            "--no-session",
+            "--no-extensions",
+        ])
         .args(["--no-context-files", "--no-skills", "--mode", "json"])
         .args(["--output-schema", schema, "--output-schema-mode", "strict"])
         .arg("--config")
@@ -146,7 +153,7 @@ impl Capture {
     }
 }
 
-pub(super) fn result(m: &Value) -> Result<&Value> {
+pub(super) fn result(m: &Value) -> Result<Cow<'_, Value>> {
     let mut calls = m["content"]
         .as_array()
         .context("missing response blocks")?
@@ -156,13 +163,25 @@ pub(super) fn result(m: &Value) -> Result<&Value> {
     let args = &call["arguments"];
     if calls.next().is_some()
         || call["name"] != "yield"
-        || !args["data"].is_object()
         || !args["error"].is_null()
         || (!args["type"].is_null() && args["type"] != "result")
     {
         bail!("expected a single successful yield")
     }
-    Ok(&args["data"])
+    // OMP may serialize the structured payload once inside the envelope.
+    // Preserve raw bytes for audit; never repair text or choose a completion.
+    match &args["data"] {
+        data @ Value::Object(_) => Ok(Cow::Borrowed(data)),
+        Value::String(text) => {
+            let super::unique::Unique(data) =
+                serde_json::from_str(text).context("invalid encoded yield")?;
+            if !data.is_object() {
+                bail!("expected an encoded yield object");
+            }
+            Ok(Cow::Owned(data))
+        }
+        _ => bail!("expected a yield object"),
+    }
 }
 
 #[cfg(test)]
@@ -175,6 +194,19 @@ mod tests {
             "role":"assistant", "provider":"p", "model":"m", "stopReason":"toolUse",
             "content":[{"type":"toolCall", "name":"yield","arguments":{"data":{"none":true}}}], "timestamp":42
         }})
+    }
+
+    #[test]
+    fn decode_one_object_without_rewriting_or_repairing_the_envelope() {
+        let mut m = completion()["message"].take();
+        let encoded = json!(r#"{"none":true}"#);
+        m["content"][0]["arguments"]["data"] = encoded.clone();
+        assert_eq!(result(&m).unwrap().as_ref(), &json!({"none":true}));
+        assert_eq!(m["content"][0]["arguments"]["data"], encoded);
+        for invalid in [r#"{"none":true,"none":false}"#, "[]", "{", r#""{}""#] {
+            m["content"][0]["arguments"]["data"] = json!(invalid);
+            assert!(result(&m).is_err());
+        }
     }
 
     #[test]

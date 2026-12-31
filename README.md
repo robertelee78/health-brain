@@ -227,13 +227,20 @@ returns only an `expand` ID. Pass it to `health-brain identity links.json
 ## Capture an editorial reading
 
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
-compares frozen readings offline. Only `--capture` sends the unit and its
-neighbors to the configured OMP providers (`openai-codex/gpt-5.6-sol` and
+compares frozen readings offline. **Each inference run, including a blind
+reread, needs explicit prior owner authorization.** Only
+`--capture` sends the unit and its complete contiguous chapter/article
+context to the configured OMP providers (`openai-codex/gpt-5.6-sol` and
 `zai/glm-5.4`). It can incur provider charges. Neither sees
 the other's answer. OMP requires a strict structured yield. Rust checks
 the actual provider, source quotes and qualified claims; a schema alone
 doesn't establish agreement. Keep the ledger: a started request without a valid
 completion requires investigation, not another automatic attempt.
+Keep both `.started` files alongside the receipts. The registry supplies
+the base grammar. Only `where` is specialized to the article's exact selectors
+(`target`, adjacent `previous`/`next`, and `unit:N` for more distant parts).
+The rules digest binds this runtime grammar; offline replay checks it and the
+ordered context again. Use a fresh directory for changed bindings.
 
 `verified` contains matching role evidence, `disputed` the remaining
 union. Only two clean `no_relevant_assertion` readings can close an empty
@@ -244,10 +251,31 @@ pending decisions or vocabulary gaps. Passing one unit is not release approval.
 In that directory, `flags.json` binds additional checks to the two `inputs`
 digests. Each flag needs a `check`, `detail` and source `evidence`. Distinguish
 `wrong_label` (name the candidate) from `missing_label` (blocks publication).
-Keep `decisions.json` keyed by review card ID. Copy its `proof`, record the
-`reviewer`, `rationale` and `evidence`, and use disposition `rejected` or
-`source_indeterminate`. The latter keeps uncertainty without adding an edge.
-Do not modify the original readings.
+`health-brain adjudicate 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
+shows one pending card with highlighted citations and retrieval consequences.
+Repeat `--unit` to prioritize risks across a batch. Judge what the authors
+wrote, not whether it is medically correct today. Related readings each have
+their own decision. Supply `--decision FILE` with a JSON object containing
+the displayed `proof`, `reviewer`, `rationale`, source `evidence` array and
+`disposition`. Use one of:
+
+- `"rejected"` or `"source_indeterminate"` (keep cited uncertainty, no edge).
+- `{"select":{"candidate":CARD_ID,"support":FINDINGS}}` to adopt the exact
+  reading as `human_adjudicated`, never as automatic agreement.
+- `{"correct":{"claim":CLAIM,"support":FINDINGS}}` for a new normalized
+  claim in the same format as the candidate. Use `--addition FILE` instead
+  with one unit and the `addition_proof` from `readings` as `proof` for a
+  claim missing from both readings.
+
+FINDINGS is an object with separate `entailment` and `qualifications`
+explanations. Cite all roles. Stage every correction and addition before
+the unit's one blind round. Only when authorized, `adjudicate` with
+`--capture BATCH_DIGEST` requests that frozen round. Neither family sees
+any editorial input. Only an exact supported match from both can enter
+`corroborated_corrections`; otherwise use the returned card for rejection
+or source uncertainty. Never retry. Keep the entire ledger immutable:
+`readings --require-complete` replays these records as well as any
+`decisions.json` map (card ID to rejection or uncertainty only).
 
 ## Browse without loading the book into a prompt
 

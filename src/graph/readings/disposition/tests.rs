@@ -1,5 +1,7 @@
 use super::super::tests::{fixture, sign};
 use super::*;
+mod cli;
+mod controls;
 
 fn none(reason: &str) -> Value {
     json!({"none":true,"reason":reason,"changes":[],"claims":[],"patterns":[],"flags":[]})
@@ -21,8 +23,10 @@ fn replay(source: &Source, dir: &Path, answers: [&Value; 2]) -> Result<Compariso
             unit: "u".into(),
             rules: digest(RULES.as_bytes()),
             context: digest(w.prompt()?.as_bytes()),
+            blind: None,
         };
         if !path.exists() && !answers[i].is_null() {
+            store(&path.with_extension("started"), &binding)?;
             store(
                 &path,
                 &json!({"binding":binding,"message":{
@@ -34,7 +38,7 @@ fn replay(source: &Source, dir: &Path, answers: [&Value; 2]) -> Result<Compariso
         Audit::load(&path, &w, &binding)
     };
     let mut c = compare("u".into(), source.revision.clone(), [load(0)?, load(1)?]);
-    c.review(source, dir)?;
+    c.review(&w, dir)?;
     Ok(c)
 }
 
