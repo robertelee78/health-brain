@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod lookup;
+pub(super) mod lookup;
 use lookup::{Notice, Position};
 
 #[derive(Deserialize)]

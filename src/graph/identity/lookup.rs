@@ -65,7 +65,7 @@ pub(super) fn expand<'a>(report: &'a Report, id: &str) -> Result<&'a Notice> {
         .context("unknown or unavailable uncertainty")
 }
 
-fn words(text: &str) -> String {
+pub(in crate::graph) fn words(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for word in tokens(text) {
         if !out.is_empty() {

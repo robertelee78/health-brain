@@ -74,6 +74,8 @@ enum Command {
     Hints(graph::hints::Args),
     /// Validate reviewed links or look up evidence grouped by contextual role
     Identity(graph::identity::Args),
+    /// Build or query the reviewed historical and modern name index
+    Names(graph::names::Args),
     /// Capture two independent readings, or compare frozen readings offline
     Readings(graph::readings::Args),
     /// Replay complete unit ledgers offline and freeze revision-qualified evidence
@@ -211,6 +213,7 @@ fn main() -> Result<()> {
         Command::Import(source) => emit(&inventory::import(&source.root, &source.manifest)?),
         Command::Hints(args) => graph::hints::run(args),
         Command::Identity(args) => graph::identity::run(args),
+        Command::Names(args) => graph::names::run(args),
         Command::Readings(args) => graph::readings::run(args),
         Command::Freeze(args) => graph::freeze::run(args),
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),

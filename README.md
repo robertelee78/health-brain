@@ -247,6 +247,42 @@ ordered `evidence` spans, **not** a disputed claim or link. A matching lookup
 returns only an `expand` ID. Pass it to `health-brain identity links.json
 --expand ID` to read that quotation, citation and reason.
 
+## Look up historical and modern names
+
+```sh
+health-brain names @book build reviewed-names.json names.json
+health-brain names @book lookup names.json hives --expect DIGEST
+health-brain names @book lookup names.json nettle-rash --expect DIGEST --expand ID
+```
+
+Use the pinned database path instead of `@book` for a local edition.
+Keep the build's `names_sha256` separately as `DIGEST`. Lookup returns
+the matching name, verified alternatives and the original printed citation
+for each meaning. Expand one returned ID for the decision and sources.
+A sign and a disease can share a spelling without sharing an ID. No result
+means no verified name match; `hints` is a separate discovery aid.
+
+The reviewed register contains `concepts` and a `sources` map. Each
+concept has a permanent `id`, `scope`, `printed` evidence object, `reviewer`,
+`rationale` and `names` array. Each alternative records `label`, `reviewer`,
+`rationale` and a `basis` with `kind`:
+
+- `explicit`: the cited `statement` connecting both names and the `mention`
+  of the alternative. For paired `headings`, cite the complete consecutive
+  pieces as `first` and `second` and the alternative as `mention`.
+- `independent`: cite the `mention` and both reviewed identifications
+  (`sol` and `glm`). Each records `provider`, `model`, `receipt_sha256`,
+  `concept` (the ID), `label` and matching identifying `evidence`. Retain
+  the original receipts for the edition audit.
+- `modern`: cite the external `source` key, `version` and `entry`. The
+  source record supplies `version`, `citation`, `license` and
+  `license_reviewer`. The human reviewer verifies equivalence in context;
+  a term suggested by a search engine is not a review.
+
+Keep reviewer decisions and stable IDs under editorial control. Build a
+new file after a change or withdrawal and publish the new digest with
+the edition. This index never changes source quotations or claims.
+
 ## Capture an editorial reading
 
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`

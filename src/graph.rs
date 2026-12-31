@@ -3,6 +3,7 @@ pub(crate) mod claims;
 pub(crate) mod freeze;
 pub(crate) mod hints;
 pub(crate) mod identity;
+pub(crate) mod names;
 pub(crate) mod paths;
 pub(crate) mod readings;
 pub(crate) mod registry;
