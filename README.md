@@ -318,6 +318,15 @@ with its source highlights and governing article, run
 A partial reading still fails the completeness check, even if both readers
 agree on everything retained. It cannot authorize decisions or publication.
 
+Use `health-brain adjudicate 1892-book.sqlite --ledger DIRECTORY --unit UNIT_ID --queue`
+to walk the source review queue offline. Repeat `--unit` for more sections.
+It shows one item at a time, prioritizing risks like warnings and age limits.
+Add `--context` for the whole article. Pass `--after CURSOR` using the
+displayed cursor to continue with the same inputs. Check rejected rows,
+deferred dependencies and each unit's coverage against the source, even
+where readings agree. Advancing the cursor never records approval. A changed
+queue requires restarting without `--after`.
+
 In that directory, `flags.json` binds additional checks to the two `inputs`
 digests. Each flag needs a `check`, `detail` and source `evidence`. Distinguish
 `wrong_label` (name the candidate) from `missing_label` (blocks publication).

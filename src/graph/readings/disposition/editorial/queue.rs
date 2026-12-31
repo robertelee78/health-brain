@@ -1,4 +1,5 @@
 use super::*;
+mod desk;
 
 impl Comparison {
     fn inspect_partial(&self, selector: &str, w: &Window) -> Result<Value> {
@@ -119,10 +120,15 @@ pub(crate) fn adjudicate(args: cards::Args) -> Result<Value> {
         if let Some(selector) = &args.inspect {
             return c.inspect_partial(selector, &w);
         }
-        c.require(false)?;
+        if !args.queue {
+            c.require(false)?;
+        }
         batch.push((w, dir, c));
     }
     ensure!(wanted.is_empty(), "unknown review unit");
+    if args.queue {
+        return desk::show(&batch, args.after.as_deref(), args.context);
+    }
     if let Some(file) = args.addition {
         ensure!(batch.len() == 1, "addition requires one unit");
         let (w, dir, c) = &mut batch[0];
