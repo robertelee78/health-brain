@@ -431,6 +431,15 @@ For an unsupported query require no hits. Each expected hit names `edition`
 Use both pairs for a treatment → step → stop condition path. Moving the
 condition onto a different step fails, as do missing or unexpected answers.
 The independent editor must check the selected IDs against the source.
+For a reviewed pattern, list the required pattern IDs in `patterns`.
+Matching only one member does not return an ordered sequence.
+
+To test the frozen ledger directly, add `--expect REVISION` and one of
+`--lookup TERM`, `--expand NOTICE` or `--check-paths CASES --case-sha256 SHA256`
+to `freeze`. Include every unit of each selected article. These actions
+replay independent source reviews and use their evidence revision directly,
+not a second set of claims. Unreviewed neighbors or agreement alone block
+lookup. The resulting scope is not a whole-edition release.
 
 ## Freeze and rebuild reviewed evidence offline
 

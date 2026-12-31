@@ -36,7 +36,7 @@ impl<'a> Bound<'a> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Notice {
+pub(in crate::graph) struct Notice {
     evidence_revision: String,
     evidence: Vec<Evidence>,
     reviewer: String,
@@ -256,6 +256,8 @@ pub(super) struct Results<'a> {
     groups: BTreeMap<&'static str, Vec<Hit<'a>>>,
     navigation: BTreeMap<&'a str, &'a Link>,
     uncertainties: Vec<Action<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    patterns: BTreeMap<&'a str, &'a serde_json::Value>,
 }
 
 fn group(role: &'static str, relation: Relation) -> &'static str {
@@ -423,8 +425,24 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
         })
         .map(|(id, _)| Action { expand: id })
         .collect();
+    let mut patterns = BTreeMap::new();
+    if !report.patterns.is_empty() {
+        let returned: BTreeSet<_> = groups.values().flatten().map(|hit| hit.id).collect();
+        for (id, pattern) in &report.patterns {
+            let members = pattern["members"]
+                .as_array()
+                .context("invalid pattern members")?;
+            if members
+                .iter()
+                .all(|m| m.as_str().is_some_and(|key| returned.contains(key)))
+            {
+                patterns.insert(id.as_str(), pattern);
+            }
+        }
+    }
     Ok(Results {
         schema: 1,
+        patterns,
         link_revision: &report.link_revision,
         groups,
         navigation,
