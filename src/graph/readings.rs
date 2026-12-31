@@ -24,6 +24,7 @@ mod source_review;
 #[cfg(test)]
 pub(super) use replay::fixture;
 pub(super) use replay::{policy, replay};
+pub(super) use source_review::METHOD as SOURCE_METHOD;
 const REGISTRY: u32 = 3;
 const MODELS: [(&str, &str, &str); 2] = [
     ("openai-codex", "gpt-5.6-sol", "gpt"),

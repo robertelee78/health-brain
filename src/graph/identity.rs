@@ -263,6 +263,8 @@ struct Report {
     subtypes: Vec<String>,
     #[serde(skip)]
     uncertainties: BTreeMap<String, Notice>,
+    #[serde(skip)]
+    patterns: BTreeMap<String, serde_json::Value>,
     comparisons: Vec<String>,
     unavailable: Vec<String>,
 }
@@ -644,8 +646,22 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
             "duplicate evidence revision"
         );
     }
+    mount(
+        request.snapshot,
+        request.links,
+        request.uncertainties,
+        editions,
+    )
+}
+
+fn mount(
+    snapshot: BTreeSet<String>,
+    proposed: Vec<Link>,
+    notices: Vec<Notice>,
+    editions: BTreeMap<String, Edition>,
+) -> Result<Report> {
     let mut active = BTreeSet::new();
-    for id in &request.snapshot {
+    for id in &snapshot {
         let book = editions.get(id).context("unknown mounted revision")?;
         ensure!(
             active.insert((&book.work, &book.edition)),
@@ -653,7 +669,7 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
         );
     }
     let mut links = BTreeMap::new();
-    for link in request.links {
+    for link in proposed {
         let record = link.compile(&editions)?;
         let id = revision("link", &record)?;
         ensure!(links.insert(id, record).is_none(), "duplicate link");
@@ -662,7 +678,7 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
     let mut traversable = Vec::new();
     let mut subtypes = Vec::new();
     let mut uncertainties = BTreeMap::new();
-    for notice in request.uncertainties {
+    for notice in notices {
         notice.validate(&editions)?;
         let id = revision("uncertainty", &notice)?;
         ensure!(
@@ -673,12 +689,8 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
     let mut comparisons = Vec::new();
     let mut unavailable = Vec::new();
     for (id, record) in &links {
-        if !request
-            .snapshot
-            .contains(&record.link.left.evidence_revision)
-            || !request
-                .snapshot
-                .contains(&record.link.right.evidence_revision)
+        if !snapshot.contains(&record.link.left.evidence_revision)
+            || !snapshot.contains(&record.link.right.evidence_revision)
         {
             unavailable.push(id.clone());
             continue;
@@ -698,12 +710,13 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
         editions,
         link_revision,
         links,
-        snapshot: request.snapshot,
+        snapshot,
         traversable,
         subtypes,
         comparisons,
         unavailable,
         uncertainties,
+        patterns: BTreeMap::new(),
     };
     lookup::validate(&report)?;
     Ok(report)
@@ -712,6 +725,12 @@ fn compile(request: Request, root: &Path) -> Result<Report> {
 #[derive(clap::Args)]
 pub(crate) struct Args {
     input: PathBuf,
+    #[command(flatten)]
+    actions: Actions,
+}
+
+#[derive(Default, clap::Args)]
+pub(super) struct Actions {
     /// Search mounted claim endpoints, including reviewed narrower meanings
     #[arg(long, conflicts_with = "expand")]
     lookup: Option<String>,
@@ -732,6 +751,61 @@ pub(crate) fn run(args: Args) -> Result<()> {
         request,
         args.input.parent().context("missing input directory")?,
     )?;
+    execute(&report, args.actions)
+}
+
+impl Actions {
+    pub(super) fn requested(&self) -> bool {
+        self.lookup.is_some() || self.expand.is_some() || self.check_paths.is_some()
+    }
+}
+
+pub(super) struct Ledger {
+    pub revision: String,
+    pub claims: BTreeMap<String, Claim>,
+    pub decisions: BTreeMap<String, (String, String)>,
+    pub notices: Vec<Notice>,
+    pub patterns: BTreeMap<String, serde_json::Value>,
+}
+
+impl Ledger {
+    pub(super) fn run(self, source: Source, actions: Actions) -> Result<()> {
+        let (work,edition) = source.db.query_row(
+            "SELECT json_extract(record,'$.work'), json_extract(record,'$.edition') FROM evidence WHERE kind='edition' AND key='inventory'",
+            [], |row| Ok((row.get(0)?,row.get(1)?)))?;
+        let book = Edition {
+            source_revision: source.revision.clone(),
+            source,
+            work,
+            edition,
+            sha256: super::BOOK_1892.into(),
+            claims: self.claims,
+            decisions: self
+                .decisions
+                .into_iter()
+                .map(|(id, (reviewer, rationale))| {
+                    (
+                        id,
+                        Decision {
+                            reviewer,
+                            rationale,
+                        },
+                    )
+                })
+                .collect(),
+        };
+        let mut report = mount(
+            BTreeSet::from([self.revision.clone()]),
+            vec![],
+            self.notices,
+            BTreeMap::from([(self.revision, book)]),
+        )?;
+        report.patterns = self.patterns;
+        execute(&report, actions)
+    }
+}
+
+fn execute(report: &Report, args: Actions) -> Result<()> {
     if let Some(path) = args.check_paths {
         let bytes = std::fs::read(path)?;
         ensure!(
@@ -739,14 +813,14 @@ pub(crate) fn run(args: Args) -> Result<()> {
             "changed path cases"
         );
         let super::unique::Unique(cases) = serde_json::from_slice(&bytes)?;
-        let summary = lookup::check_paths(&report, cases)?;
+        let summary = lookup::check_paths(report, cases)?;
         crate::emit(&summary)?;
         ensure!(summary["failed"] == 0, "reviewed retrieval failures");
         Ok(())
     } else if let Some(query) = args.lookup {
-        crate::emit(&lookup::search(&report, &query)?)
+        crate::emit(&lookup::search(report, &query)?)
     } else if let Some(id) = args.expand {
-        crate::emit(lookup::expand(&report, &id)?)
+        crate::emit(lookup::expand(report, &id)?)
     } else {
         crate::emit(&report)
     }
