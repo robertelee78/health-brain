@@ -97,6 +97,9 @@ enum Command {
     Shadow {
         #[arg(long)]
         db: PathBuf,
+        /// Use the pinned blind section inventory instead of the original pilot
+        #[arg(long)]
+        inventory: Option<PathBuf>,
         /// New private decision file (stdout contains only coverage and digests)
         #[arg(long)]
         output: PathBuf,
@@ -218,7 +221,11 @@ fn main() -> Result<()> {
         Command::Freeze(args) => graph::freeze::run(args),
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
-        Command::Shadow { db, output } => graph::shadow::run(&db, &output),
+        Command::Shadow {
+            db,
+            inventory,
+            output,
+        } => graph::shadow::run(&db, &output, inventory.as_deref()),
         Command::Reading {
             file,
             tables,

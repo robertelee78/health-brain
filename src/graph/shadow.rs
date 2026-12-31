@@ -283,22 +283,40 @@ fn decisions<'a>(
     Ok(rows)
 }
 
-pub(crate) fn run(db: &Path, output: &Path) -> Result<()> {
-    let source = Source::open(db)?;
-    let inventory: Inventory = serde_json::from_slice(INVENTORY)?;
+fn protocol(path: Option<&Path>) -> Result<(Inventory, &'static str)> {
+    let Some(path) = path else {
+        let inventory: Inventory = serde_json::from_slice(INVENTORY)?;
+        ensure!(
+            digest(INVENTORY) == LOCK
+                && inventory.selection_sha256
+                    == digest(include_bytes!(
+                        "../../benchmarks/1892/sections/selection.json"
+                    ))
+                && inventory.scoring_sha256
+                    == digest(include_bytes!(
+                        "../../benchmarks/1892/sections/scoring.json"
+                    )),
+            "incompatible frozen protocol"
+        );
+        return Ok((inventory, LOCK));
+    };
+    // Only article paths, split and unit coordinates. No questions or answer data.
+    const BLIND: &str = "5a02de93c4a041ebf9822aa1b0c4273cbe9331e399ed6339b703bfcb784d0e5c";
+    let bytes = std::fs::read(path)?;
+    ensure!(digest(&bytes) == BLIND, "wrong blind inventory");
     ensure!(
-        digest(INVENTORY) == LOCK
-            && inventory.book_sha256 == BOOK_1892
-            && inventory.revision == source.revision
-            && inventory.selection_sha256
-                == digest(include_bytes!(
-                    "../../benchmarks/1892/sections/selection.json"
-                ))
-            && inventory.scoring_sha256
-                == digest(include_bytes!(
-                    "../../benchmarks/1892/sections/scoring.json"
-                )),
-        "incompatible frozen protocol"
+        registry::pin() == "410aafcbc9eb9fedd80410b552e7b59462b041ba71ab05da1ca7d74ca0e16fae",
+        "wrong blind registry"
+    );
+    Ok((serde_json::from_slice(&bytes)?, BLIND))
+}
+
+pub(crate) fn run(db: &Path, output: &Path, path: Option<&Path>) -> Result<()> {
+    let (inventory, lock) = protocol(path)?;
+    let source = Source::open(db)?;
+    ensure!(
+        inventory.book_sha256 == BOOK_1892 && inventory.revision == source.revision,
+        "incompatible edition"
     );
     let units = source.units()?;
     let names = titles(&units);
@@ -322,7 +340,7 @@ pub(crate) fn run(db: &Path, output: &Path) -> Result<()> {
     }
     let bytes = serde_json::to_vec(&Pilot {
         schema: "pilot_only:1",
-        inventory_sha256: LOCK,
+        inventory_sha256: lock,
         registry: registry::pin(),
         source_revision: &source.revision,
         reviewed_identity_sets: [],
@@ -333,7 +351,7 @@ pub(crate) fn run(db: &Path, output: &Path) -> Result<()> {
     file.as_file().sync_all()?;
     file.persist_noclobber(output)?;
     crate::emit(
-        &json!({"operational_pass":true,"inventory_sha256":LOCK,"registry":registry::pin(),"decisions_sha256":digest(&bytes),"coverage":coverage}),
+        &json!({"operational_pass":true,"inventory_sha256":lock,"registry":registry::pin(),"decisions_sha256":digest(&bytes),"coverage":coverage}),
     )
 }
 
@@ -341,6 +359,15 @@ pub(crate) fn run(db: &Path, output: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use rusqlite::Connection;
+
+    #[test]
+    fn exposed_pilot_cannot_be_submitted_as_blind_inventory() -> Result<()> {
+        let mut exposed = tempfile::NamedTempFile::new()?;
+        exposed.write_all(INVENTORY)?;
+        assert!(protocol(Some(exposed.path())).is_err());
+        assert_eq!(protocol(None)?.1, LOCK);
+        Ok(())
+    }
 
     fn fixture(text: &str, role: &str, article: &str) -> Result<(Source, Unit)> {
         let db = Connection::open_in_memory()?;
