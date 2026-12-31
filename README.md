@@ -375,6 +375,16 @@ or source uncertainty. Never retry. Keep the entire ledger immutable:
 
 ### Review directly from the book, without inference
 
+For an authorized audit, freeze a disjoint held-out list of complete
+`[chapter, article]` paths as JSON before seeing answers. Run
+`freeze BOOK --ledger DIR --edition --held-out FILE --audit-plan`.
+Keep the plan and its digest independently. Review every held-out and
+sampled article against the book. Replay with `--audit-sha256 DIGEST`
+instead of `--audit-plan`. A rule must match independent findings on
+held-out material and the separate chapter sample. Any mismatch blocks
+all remaining uses of that rule until individually reviewed. Omitting
+both audit options requires individual source reviews throughout.
+
 For a new review use `readings BOOK --ledger DIRECTORY --unit UNIT_ID --source-plan`.
 It returns the unit directory, article binding, source pieces, original
 attempts and required disposition keys. Use the original ledger: don't

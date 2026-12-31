@@ -31,6 +31,9 @@ pub(super) fn mount(source: &Source, snapshot: Snapshot) -> Result<Ledger> {
     let mut notices = vec![];
     for proof in manifest.reviews.values() {
         let audit = &proof.audit;
+        if audit["method"] == super::audit::METHOD {
+            continue;
+        }
         ensure!(
             audit["method"] == readings::SOURCE_METHOD && audit["status"] == "complete",
             "lookup requires independent source verification, not model agreement"
@@ -60,6 +63,17 @@ pub(super) fn mount(source: &Source, snapshot: Snapshot) -> Result<Ledger> {
             .next()
             .context("missing record proof")?;
         let audit = &manifest.reviews[unit].audit;
+        if audit["method"] == super::audit::METHOD {
+            decisions.insert(
+                id.clone(),
+                (
+                    audit["rule"].as_str().context("missing rule")?.to_owned(),
+                    format!("Audited under {}", manifest.reviews[unit].bindings["plan"]),
+                ),
+            );
+            claims.insert(id, serde_json::from_value::<Claim>(record.value)?);
+            continue;
+        }
         let check = &audit["check"];
         let reviewer = check["reviewer"]
             .as_str()

@@ -16,6 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod audit;
 mod dependencies;
 pub(super) use dependencies::Dependencies;
 #[cfg(test)]
@@ -35,6 +36,8 @@ pub(crate) struct Args {
     /// Show reviewed dispositions by article and relation instead of the snapshot.
     #[arg(long, conflicts_with_all=["lookup","expand","check_paths"])]
     coverage: bool,
+    #[command(flatten)]
+    audit: audit::Options,
     /// Previously frozen snapshot for an incremental rebuild.
     #[arg(long, requires = "revision")]
     previous: Option<PathBuf>,
@@ -325,9 +328,14 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
         records: BTreeMap::new(),
         index: BTreeMap::new(),
     };
+    let mut rules = audit::approved(source, &units, &manifest.dependencies, args)?;
     let mut errors = BTreeMap::new();
     for (i, u) in units.iter().enumerate() {
         if !wanted.remove(&u.id) {
+            continue;
+        }
+        if let Some((proof, entries)) = rules.remove(&u.id) {
+            manifest.insert(&u.id, proof, entries)?;
             continue;
         }
         if (args.edition || args.coverage) && !readings::has_source_review(&args.ledger, &u.id)? {
@@ -408,6 +416,9 @@ pub(crate) fn run(args: Args) -> Result<()> {
         !args.actions.requested() || args.expect.is_some(),
         "lookup requires --expect with the frozen evidence revision"
     );
+    if args.audit.audit_plan {
+        return audit::preview(&source, &args);
+    }
     let snapshot = rebuild(&source, &args)?;
     if args.coverage {
         crate::emit(&coverage::report(&source, &snapshot, args.edition)?)
