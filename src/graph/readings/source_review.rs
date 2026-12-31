@@ -1,0 +1,313 @@
+//! Prospective, human-authored source readings. Never overwrite an attempted
+//! reader response or derive acceptance from agreement. Bind the second
+//! person's findings to the exact first draft, original attempts and article.
+use super::super::{freeze::Proof, unique::Unique};
+use super::*;
+
+const DRAFT: &str = "source-draft.json";
+const CHECK: &str = "source-check.json";
+pub(super) const METHOD: &str = "independent_source:1";
+
+pub(super) fn present(dir: &Path) -> Result<bool> {
+    Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Draft {
+    binding: String,
+    author: String,
+    claims: Vec<Claim>,
+    patterns: Vec<Pattern>,
+    decisions: BTreeMap<String, Decision>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Decision {
+    disposition: Action,
+    evidence: Vec<Evidence>,
+    rationale: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Include(Vec<String>),
+    Rejected,
+    NoRelevantAssertion,
+    SourceIndeterminate,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Check {
+    draft_sha256: String,
+    reviewer: String,
+    findings: BTreeMap<String, Finding>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Finding {
+    supported: bool,
+    entailment: String,
+    qualifications: String,
+    evidence: Vec<Evidence>,
+}
+
+struct Plan {
+    binding: String,
+    obligations: BTreeSet<String>,
+    pieces: Vec<Evidence>,
+    original: disposition::Comparison,
+}
+
+fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
+    let unit = w.parts["target"].unit;
+    ensure!(
+        w.original.is_none() && !w.frozen_yield && unit.scoped && unit.unresolved.is_empty(),
+        "source review requires resolved current scope"
+    );
+    for name in [
+        "flags.json",
+        "decisions.json",
+        "reviews",
+        "resolutions",
+        "blind",
+    ] {
+        ensure!(
+            !dir.join(name).try_exists()?,
+            "cannot bypass existing editorial work: {name}"
+        );
+    }
+    let mut attempts = BTreeMap::new();
+    for (_, _, family) in MODELS {
+        for ext in ["started", "failed"] {
+            let name = format!("{family}.{ext}");
+            let path = dir.join(&name);
+            if path.try_exists()? {
+                attempts.insert(name, digest(&fs::read(path)?));
+            }
+        }
+    }
+    let original = pair.compare(w, dir)?;
+    let pieces = w.source.evidence(&unit.id)?;
+    w.source.verify(&pieces)?;
+    let mut obligations = original.obligations()?;
+    obligations.extend((0..pieces.len()).map(|i| format!("piece:{i}")));
+    let mut hash = Sha256::new();
+    serde_json::to_writer(
+        &mut hash,
+        &(
+            METHOD,
+            &pair.bindings,
+            &original,
+            &attempts,
+            &pieces,
+            &obligations,
+        ),
+    )?;
+    Ok(Plan {
+        binding: format!("{:x}", hash.finalize()),
+        obligations,
+        pieces,
+        original,
+    })
+}
+
+fn cites(cover: &Evidence, span: &Evidence) -> bool {
+    cover.unit == span.unit
+        && cover.span.scan == span.span.scan
+        && cover.span.start <= span.span.start
+        && cover.span.end >= span.span.end
+}
+
+fn citations(w: &Window, evidence: &[Evidence]) -> Result<()> {
+    w.source.verify(evidence)?;
+    ensure!(
+        evidence.iter().any(|e| e.unit == w.parts["target"].unit.id)
+            && evidence.iter().all(
+                |e| !e.quote.trim().is_empty() && w.parts.values().any(|p| p.unit.id == e.unit)
+            ),
+        "review requires cited target and governing article"
+    );
+    Ok(())
+}
+
+fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
+    ensure!(
+        d.binding == plan.binding && !d.author.trim().is_empty(),
+        "stale or anonymous source draft"
+    );
+    ensure!(
+        plan.obligations.iter().eq(d.decisions.keys()),
+        "missing or extra source dispositions"
+    );
+    let mut claims = BTreeMap::new();
+    for c in d.claims.drain(..) {
+        let id = c.validate(w.source)?;
+        c.check_support(w.source)?;
+        ensure!(
+            c.predicate
+                .iter()
+                .any(|p| p.unit == w.parts["target"].unit.id),
+            "claim predicate outside target"
+        );
+        ensure!(claims.insert(id, c).is_none(), "duplicate source claim");
+    }
+    let mut records = Entries::new();
+    for (id, c) in &claims {
+        c.check_targets(&claims)?;
+        records.insert(id.clone(), serde_json::to_value(c)?);
+    }
+    for pattern in &d.patterns {
+        let id = pattern.validate(w.source, &claims)?;
+        ensure!(
+            records.insert(id, serde_json::to_value(pattern)?).is_none(),
+            "duplicate source pattern"
+        );
+    }
+    let mut by_piece = BTreeMap::<String, BTreeSet<&str>>::new();
+    for (id, value) in &records {
+        let mut spans = Vec::new();
+        crate::graph::cards::collect(value, &mut spans)?;
+        citations(w, &spans)?;
+        for (i, piece) in plan.pieces.iter().enumerate() {
+            if spans.iter().any(|e| cites(piece, e)) {
+                by_piece.entry(format!("piece:{i}")).or_default().insert(id);
+            }
+        }
+    }
+    for (key, decision) in &d.decisions {
+        ensure!(
+            !decision.rationale.trim().is_empty(),
+            "missing rationale for {key}"
+        );
+        citations(w, &decision.evidence)?;
+        let piece = key
+            .strip_prefix("piece:")
+            .map(str::parse::<usize>)
+            .transpose()?
+            .map(|i| &plan.pieces[i]);
+        if let Some(p) = piece {
+            ensure!(
+                decision.evidence.contains(p),
+                "review the whole piece: {key}"
+            );
+        }
+        let expected = by_piece.get(key);
+        match &decision.disposition {
+            Action::Include(ids) => {
+                let ids_set: BTreeSet<_> = ids.iter().map(String::as_str).collect();
+                ensure!(
+                    !ids.is_empty()
+                        && ids.len() == ids_set.len()
+                        && ids.iter().all(|id| records.contains_key(id)),
+                    "invalid source disposition target"
+                );
+                ensure!(
+                    piece.is_none() || expected == Some(&ids_set),
+                    "incomplete or misplaced piece mapping: {key}"
+                );
+            }
+            Action::Rejected => ensure!(piece.is_none(), "cannot reject a source piece"),
+            Action::NoRelevantAssertion => ensure!(
+                piece.is_some() && expected.is_none(),
+                "false empty disposition"
+            ),
+            Action::SourceIndeterminate => ensure!(
+                expected.is_none(),
+                "uncertainty cannot authorize an assertion"
+            ),
+        }
+    }
+    Ok(records)
+}
+
+fn draft(w: &Window, dir: &Path, p: &Plan) -> Result<(String, Draft, Entries)> {
+    let bytes = fs::read(dir.join(DRAFT))?;
+    let Unique(value) = serde_json::from_slice(&bytes)?;
+    let mut d: Draft = serde_json::from_value(value)?;
+    let records = entries(w, &mut d, p)?;
+    Ok((digest(&bytes), d, records))
+}
+
+pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
+    let p = inventory(pair, w, dir)?;
+    let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    if dir.join(DRAFT).try_exists()? {
+        let (sha, _, records) = draft(w, dir, &p)?;
+        output["draft_sha256"] = json!(sha);
+        output["records"] = json!(records);
+    }
+    Ok(output)
+}
+
+pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Entries)> {
+    let p = inventory(pair, w, dir)?;
+    let (sha, d, records) = draft(w, dir, &p)?;
+    let Unique(value) = serde_json::from_slice(
+        &fs::read(dir.join(CHECK)).context("independent source check required")?,
+    )?;
+    let check: Check = serde_json::from_value(value)?;
+    ensure!(check.draft_sha256 == sha, "changed source draft");
+    let identity = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let reviewer = identity(&check.reviewer);
+    ensure!(
+        !reviewer.is_empty() && reviewer != identity(&d.author),
+        "independent reviewer required"
+    );
+    for (id, record) in &records {
+        let mut spans = vec![];
+        crate::graph::cards::collect(record, &mut spans)?;
+        verify(&check, w, id, &spans)?;
+    }
+    for (key, decision) in &d.decisions {
+        verify(&check, w, &format!("decision:{key}"), &decision.evidence)?;
+    }
+    ensure!(
+        check.findings.len() == records.len() + d.decisions.len(),
+        "unbound independent finding"
+    );
+    let relations = records
+        .values()
+        .filter_map(|v| v["relation"].as_str().map(str::to_owned))
+        .collect();
+    let audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"decisions":d.decisions,"check":check,"human_adjudicated":records});
+    Ok((
+        Proof {
+            contract: registry::pin().into(),
+            bindings: serde_json::to_value(&pair.bindings)?,
+            audit,
+            dependencies: w.dependencies.clone(),
+            relations,
+        },
+        records,
+    ))
+}
+
+fn verify(check: &Check, w: &Window, id: &str, spans: &[Evidence]) -> Result<()> {
+    let f = check
+        .findings
+        .get(id)
+        .with_context(|| format!("missing independent review: {id}"))?;
+    ensure!(
+        f.supported && !f.entailment.trim().is_empty() && !f.qualifications.trim().is_empty(),
+        "unresolved independent review: {id}"
+    );
+    citations(w, &f.evidence)?;
+    ensure!(
+        spans.iter().all(|s| f.evidence.iter().any(|e| cites(e, s))),
+        "incomplete independent citations: {id}"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

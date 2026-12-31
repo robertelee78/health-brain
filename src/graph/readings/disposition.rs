@@ -318,6 +318,39 @@ fn verify(source: &Source, unit: &str, detail: &str, evidence: &[Evidence]) -> R
 }
 
 impl Comparison {
+    pub(super) fn obligations(&self) -> Result<BTreeSet<String>> {
+        ensure!(self.missing_labels == 0, "unresolved vocabulary gap");
+        let mut ids: BTreeSet<_> = self
+            .verified
+            .keys()
+            .chain(self.cards.keys())
+            .cloned()
+            .collect();
+        for (i, audit) in self.readings.iter().enumerate() {
+            let family = MODELS[i].2;
+            match &audit.outcome {
+                Outcome::Missing => (),
+                Outcome::Malformed { .. } => {
+                    anyhow::bail!("untrusted {family} receipt; preserve it for investigation")
+                }
+                Outcome::Completed { .. } => {
+                    ids.insert(format!("reading:{family}"));
+                }
+                Outcome::Partial(partial) => {
+                    for (kind, row) in partial.review_rows() {
+                        ensure!(
+                            row["unverified"]["kind"] != "missing_label",
+                            "unresolved vocabulary gap"
+                        );
+                        let field = row["field"].as_str().unwrap_or(kind);
+                        ids.insert(format!("{family}:{field}:{}", row["index"]));
+                    }
+                }
+            }
+        }
+        Ok(ids)
+    }
+
     fn disagree(&mut self, id: String, left: Value, right: Value) {
         self.raise(&id, json!({"kind":"disagreement"}));
         self.disputed.insert(id, Value::Array(vec![left, right]));

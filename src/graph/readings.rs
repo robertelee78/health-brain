@@ -20,6 +20,7 @@ use disposition::{Audit, Reason, Report, compare};
 
 mod partial;
 mod replay;
+mod source_review;
 #[cfg(test)]
 pub(super) use replay::fixture;
 pub(super) use replay::{policy, replay};
@@ -48,6 +49,9 @@ pub(crate) struct Args {
     /// Print expected receipt bindings and directory without requesting or reading answers.
     #[arg(long, conflicts_with_all = ["capture", "capture_family", "require_complete"])]
     bindings: bool,
+    /// List source-review obligations and check a prospective draft without inference or approval.
+    #[arg(long, conflicts_with_all = ["bindings", "capture", "capture_family", "require_complete"])]
+    source_plan: bool,
     /// Fail after printing the audit if the unit still needs review or vocabulary revision.
     #[arg(long)]
     require_complete: bool,
@@ -595,6 +599,17 @@ pub(crate) fn run(args: Args) -> Result<()> {
     let pair = Pair::new(&w, None)?;
     if args.bindings {
         return crate::emit(&json!({"directory":dir,"bindings":pair.bindings}));
+    }
+    if args.source_plan {
+        return crate::emit(&source_review::plan(&pair, &w, &dir)?);
+    }
+    if source_review::present(&dir)? {
+        ensure!(
+            !args.capture && args.capture_family.is_none(),
+            "source review is offline only"
+        );
+        let (proof, _) = source_review::project(&pair, &w, &dir)?;
+        return crate::emit(&proof.audit);
     }
     if args.capture || args.capture_family.is_some() {
         pair.capture_with(&dir, args.capture_family.as_deref(), transport::request)?;
