@@ -2,6 +2,7 @@
 use super::*;
 use crate::anchors::Slice;
 use anyhow::{Context, bail};
+mod comparison;
 mod conditions;
 
 fn covers(e: &Evidence, unit: &str, s: Slice) -> bool {
@@ -442,6 +443,9 @@ impl Claim {
                 span.start
             );
         }
+        let comparison = prospective
+            && self.relation == Relation::ExpectedBenefit
+            && comparison::check(self, &text, piece.span, sentence, p)?;
         for (q, hit) in self.qualifiers.iter().zip(matched) {
             match q.detail {
                 Detail::Characteristic
@@ -462,6 +466,7 @@ impl Claim {
                             .any(|a| covers(e, &a.unit, a.span))),
                     "inherited scope must cite the governing role"
                 ),
+                Detail::Alternative if comparison => (),
                 Detail::AppliesTo(_) => (),
                 _ => ensure!(
                     q.evidence.iter().all(local),
