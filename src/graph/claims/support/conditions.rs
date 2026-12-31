@@ -1,0 +1,272 @@
+//! A local conditional can be checked against its exact clause. A possible
+//! introduction is a reason to review, never proof that a row inherits it.
+use super::*;
+use crate::overlay::Unit;
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+}
+
+// Byte positions in ASCII-lowered text. Keep "only" with the condition.
+fn markers(text: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut at = 0;
+    text.split_inclusive(|c: char| !c.is_alphabetic())
+        .filter_map(move |part| {
+            let i = at;
+            at += part.len();
+            let token = part.trim_end_matches(|c: char| !c.is_alphabetic());
+            let rest = &text[i..];
+            match token {
+                "if" | "when" | "whenever" | "provided" | "providing" | "until" | "while" => {
+                    Some(text[..i].strip_suffix("only ").map_or(i, str::len))
+                }
+                "should" if text[..i].trim().is_empty() => Some(i),
+                "in" if rest.starts_with("in case ") || rest.starts_with("in the event ") => {
+                    Some(i)
+                }
+                _ => None,
+            }
+        })
+}
+
+fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
+    let p = &claim.predicate[0];
+    let predicate = text
+        .char_indices()
+        .nth(p.span.start - sentence.start)
+        .context("missing predicate")?
+        .0;
+    // A contrasting assertion has its own condition, not this predicate's.
+    let mut left = 0;
+    let mut right = text.len();
+    for (cut, connector) in [
+        (" but ", " but "),
+        (" whereas ", " whereas "),
+        (", and if ", ", and "),
+        (", and when ", ", and "),
+    ] {
+        if let Some(i) = text[..predicate].rfind(cut) {
+            left = left.max(i + connector.len());
+        }
+        if let Some(i) = text[predicate..].find(cut) {
+            right = right.min(predicate + i);
+        }
+    }
+    let mut cues = markers(&text[left..right]).map(|i| left + i);
+    let mut conditions = claim
+        .qualifiers
+        .iter()
+        .filter(|q| q.detail == Detail::Condition);
+    let Some(start) = cues.next() else {
+        ensure!(
+            conditions.next().is_none(),
+            "unsupported care condition needs scope review"
+        );
+        return Ok(());
+    };
+    ensure!(
+        cues.next().is_none() && !text[left..right].contains([':', '|', '\n']),
+        "ambiguous care condition needs scope review"
+    );
+    let end = if start < predicate {
+        start
+            + text[start..predicate]
+                .find(',')
+                .context("ambiguous introductory condition")?
+    } else {
+        right
+    };
+    let clause = text[start..end].trim_end();
+    let offset = sentence.start + text[..start].chars().count();
+    let span = Slice {
+        scan: sentence.scan,
+        start: offset,
+        end: offset + clause.chars().count(),
+    };
+    ensure!(
+        words(clause).nth(1).is_some()
+            && conditions.next().is_some_and(|q| {
+                matches!(q.target, Target::Relation | Target::Claim)
+                    && matches!(&q.evidence[..], [e] if e.unit == p.unit && e.span == span)
+            })
+            && conditions.next().is_none(),
+        "missing or misplaced governing condition at {}:{}",
+        span.scan,
+        span.start
+    );
+    Ok(())
+}
+
+// Follow potential recipe material backwards through rows, enumerations and
+// directions. Ordinary intervening prose ends the search, not a page turn.
+fn continues(text: &str, role: &str, in_recipe: &mut bool) -> Result<bool> {
+    for line in text.lines().rev() {
+        if !continues_line(line.trim(), role, in_recipe)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn recipe_material(line: &str, role: &str) -> bool {
+    let first = words(line).next().unwrap_or_default();
+    matches!(role, "continuation" | "table" | "list" | "list item")
+        || line.contains('|')
+        || line.contains(", -")
+        || line.starts_with(['*', '-', '•'])
+        || line.starts_with(|c: char| c.is_ascii_digit())
+        || matches!(
+            first,
+            "first"
+                | "second"
+                | "third"
+                | "mix"
+                | "boil"
+                | "add"
+                | "stir"
+                | "strain"
+                | "dissolve"
+                | "shake"
+                | "ingredients"
+                | "directions"
+        )
+}
+
+fn continues_line(text: &str, role: &str, in_recipe: &mut bool) -> Result<bool> {
+    let lower = text.to_ascii_lowercase();
+    let line = lower.as_str();
+    let structured = recipe_material(line, role);
+    *in_recipe |= structured;
+    if let Some(i) = markers(line)
+        .next()
+        .or_else(|| line.find("unless "))
+        .or_else(|| line.find("except "))
+    {
+        let tail = &line[i..];
+        // A complete "If ..., rest" or "Rest if ..." is independent unless
+        // it points ahead. A prospective reference survives a full stop.
+        let head = line[..i]
+            .rsplit(['.', ';', '!', '?'])
+            .next()
+            .unwrap_or_default();
+        let independent = words(head).next().is_some()
+            || tail
+                .split_once(',')
+                .is_some_and(|(_, action)| words(action).next().is_some());
+        ensure!(
+            independent
+                && !*in_recipe
+                && !tail.contains(':')
+                && !words(line).any(|w| matches!(
+                    w,
+                    "following"
+                        | "follows"
+                        | "below"
+                        | "recipe"
+                        | "formula"
+                        | "mixture"
+                        | "directions"
+                        | "table"
+                        | "thus"
+                        | "prepare"
+                        | "make"
+                        | "mix"
+                        | "ingredients"
+                )),
+            "possible inherited care condition requires scope review"
+        );
+        return Ok(false);
+    }
+    Ok(line.is_empty()
+        || structured
+        || line.ends_with(':')
+        || !line.ends_with(['.', '!', '?', ';']))
+}
+
+fn same_article(a: &Unit, b: &Unit) -> bool {
+    a.path.iter().take(2).eq(b.path.iter().take(2))
+}
+
+// A postposed restriction can start on the next scan. Leave unclear
+// attachment for review; a new "If ..., do ..." has its own action.
+fn trailing(text: &str) -> Result<()> {
+    let lower = text
+        .trim_start_matches(|c: char| !c.is_alphabetic())
+        .to_ascii_lowercase();
+    let line = lower.split(['.', '!', '?', ';']).next().unwrap_or_default();
+    if markers(line).next() == Some(0) || matches!(words(line).next(), Some("unless" | "except")) {
+        ensure!(
+            line.split_once(',')
+                .is_some_and(|(_, action)| words(action).next().is_some()),
+            "possible trailing care condition requires scope review"
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn check(
+    claim: &Claim,
+    source: &Source,
+    unit: &Unit,
+    index: usize,
+    sentence: Slice,
+    text: &str,
+) -> Result<()> {
+    local(claim, sentence, text)?;
+    let piece = unit.pieces[index].span;
+    let first = unit.pieces[0].span;
+    if sentence.end < piece.end {
+        trailing(&source.quote(Slice {
+            start: sentence.end,
+            ..piece
+        })?)?;
+    } else if let Some(next) = unit.pieces.get(index + 1) {
+        trailing(&source.quote(next.span)?)?;
+    } else {
+        let mut stmt = source.db.prepare_cached(
+            "SELECT key FROM evidence WHERE kind='unit' AND
+             (json_extract(record,'$.pieces[0].span.scan'), json_extract(record,'$.pieces[0].span.start')) > (?,?)
+             ORDER BY json_extract(record,'$.pieces[0].span.scan'), json_extract(record,'$.pieces[0].span.start') LIMIT 1"
+        )?;
+        let mut rows = stmt.query([first.scan, first.start])?;
+        if let Some(row) = rows.next()? {
+            let next = source.unit(&row.get::<_, String>(0)?)?;
+            if same_article(unit, &next) {
+                trailing(&source.text(&next)?)?;
+            }
+        }
+    }
+    let mut in_recipe = recipe_material(text.trim(), &unit.role);
+    if piece.start < sentence.start {
+        let prefix = source.quote(Slice {
+            end: sentence.start,
+            ..piece
+        })?;
+        if !continues(&prefix, &unit.role, &mut in_recipe)? {
+            return Ok(());
+        }
+    }
+    for previous in unit.pieces[..index].iter().rev() {
+        if !continues(&source.quote(previous.span)?, &unit.role, &mut in_recipe)? {
+            return Ok(());
+        }
+    }
+    // Use the same contiguous two-level article boundary as the reader. Only
+    // decode predecessors as far back as the potential introduction.
+    let mut stmt = source.db.prepare_cached(
+        "SELECT key FROM evidence WHERE kind='unit' AND
+         (json_extract(record,'$.pieces[0].span.scan'), json_extract(record,'$.pieces[0].span.start')) < (?,?)
+         ORDER BY json_extract(record,'$.pieces[0].span.scan') DESC, json_extract(record,'$.pieces[0].span.start') DESC"
+    )?;
+    for row in stmt.query_map([first.scan, first.start], |r| r.get::<_, String>(0))? {
+        let previous = source.unit(&row?)?;
+        if !same_article(unit, &previous) {
+            break;
+        }
+        if !continues(&source.text(&previous)?, &previous.role, &mut in_recipe)? {
+            break;
+        }
+    }
+    Ok(())
+}

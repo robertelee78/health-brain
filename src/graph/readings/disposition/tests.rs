@@ -11,31 +11,17 @@ fn none(reason: &str) -> Value {
 fn replay(source: &Source, dir: &Path, answers: [&Value; 2]) -> Result<Comparison> {
     let units = source.units()?;
     let w = Window::new(source, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
     let load = |i: usize| -> Result<Input> {
         let (provider, model, family) = MODELS[i];
         let path = dir.join(format!("{family}.json"));
-        let binding = Binding {
-            registry: REGISTRY,
-            contract: registry::pin().into(),
-            provider: provider.into(),
-            model: model.into(),
-            revision: source.revision.clone(),
-            unit: "u".into(),
-            rules: digest(RULES.as_bytes()),
-            context: digest(w.prompt()?.as_bytes()),
-            blind: None,
-        };
+        let binding = &pair.bindings[family];
         if !path.exists() && !answers[i].is_null() {
-            store(&path.with_extension("started"), &binding)?;
-            store(
-                &path,
-                &json!({"binding":binding,"message":{
-                    "provider":provider,"model":model,"role":"assistant","stopReason":"toolUse",
-                    "content":[{"type":"toolCall","name":"yield","arguments":{"data":answers[i]}}]
-                }}),
-            )?;
+            store(&path.with_extension("started"), binding)?;
+            let message = transport::synthetic(provider, model, &answers[i].to_string())?;
+            store(&path, &json!({"binding":binding,"message":message}))?;
         }
-        Audit::load(&path, &w, &binding)
+        Audit::load(&path, &w, binding)
     };
     let mut c = compare("u".into(), source.revision.clone(), [load(0)?, load(1)?]);
     c.review(&w, dir)?;
