@@ -182,7 +182,12 @@ pub(super) fn answer(m: &Value) -> Value {
         .filter(|b| b["type"] == "text")
         .map(|b| json!({"type":"text","text":b["text"]}))
         .collect();
-    json!({"provider":m["provider"],"model":m["model"],"role":m["role"],"stopReason":m["stopReason"],"content":content})
+    // Missing billing information is not a free call. Keep only the numeric
+    // total, not the provider's opaque metadata or private reasoning.
+    let cost = m["usage"]["cost"]["total"]
+        .as_f64()
+        .filter(|usd| *usd >= 0.0);
+    json!({"provider":m["provider"],"model":m["model"],"role":m["role"],"stopReason":m["stopReason"],"content":content,"reported_usd":cost})
 }
 
 pub(super) fn result(m: &Value) -> Result<Value> {
@@ -218,6 +223,18 @@ pub(super) fn synthetic(provider: &str, model: &str, text: &str) -> Result<Value
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn receipt_distinguishes_missing_cost_from_reported_zero() {
+        let mut message = completion()["message"].take();
+        assert!(answer(&message)["reported_usd"].is_null());
+        for amount in [0.0, 0.05] {
+            message["usage"] = json!({"cost":{"total":amount},"private":"not retained"});
+            let receipt = answer(&message);
+            assert_eq!(receipt["reported_usd"], amount);
+            assert!(receipt.get("usage").is_none());
+        }
+    }
 
     #[test]
     fn one_shot_command_cannot_install_the_retrying_yield_tool() {
