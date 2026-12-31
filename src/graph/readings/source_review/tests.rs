@@ -2,6 +2,64 @@ use super::*;
 use crate::graph::readings::tests::{fixture, sign};
 
 #[test]
+fn independent_model_replay_requires_actual_family_and_every_source_finding() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.iter().next().unwrap();
+    let author = "openai-codex/gpt-6.3-astra";
+    let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[c],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"private editorial rationale"}}});
+    write(root, DRAFT, &proposal)?;
+    assert!(capture(&pair, &w, root, "gpt", |_, _, _, _| panic!("self review")).is_err());
+    let mut findings = json!({});
+    capture(&pair, &w, root, "opus", |provider, model, prompt, _| {
+        assert!(!prompt.contains("private editorial rationale"));
+        let data: Value = serde_json::from_str(prompt)?;
+        for (k, spans) in data["spans"].as_object().unwrap() {
+            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":(0..spans.as_array().unwrap().len()).collect::<Vec<_>>()});
+        }
+        transport::synthetic(
+            provider,
+            model,
+            &json!({"issues":[],"findings":findings}).to_string(),
+        )
+    })?;
+    let (proof, records) = project(&pair, &w, root)?;
+    assert_eq!(records, entries);
+    assert_eq!(proof.audit["model_verified"][id], *c);
+    assert!(proof.audit.get("human_adjudicated").is_none());
+    assert!(capture(&pair, &w, root, "glm", |_, _, _, _| panic!("retry")).is_err());
+    let name = "source-model.json";
+    let original: Value = serde_json::from_slice(&fs::read(root.join(name))?)?;
+    let mut wrong = original.clone();
+    wrong["message"]["model"] = json!("other");
+    write(root, name, &wrong)?;
+    assert!(project(&pair, &w, root).is_err());
+    let mut incomplete = findings.clone();
+    incomplete[id]["checked"] = json!([0]);
+    for response in [
+        json!({"issues":["Missing warning"],"findings":findings}),
+        json!({"issues":[],"findings":incomplete}),
+        json!({"issues":[],"findings":{}}),
+    ] {
+        let mut edited = original.clone();
+        edited["message"]["content"][0]["text"] = json!(response.to_string());
+        write(root, name, &edited)?;
+        assert!(project(&pair, &w, root).is_err());
+    }
+    write(root, name, &original)?;
+    proposal["decisions"]["piece:0"]["rationale"] = json!("Changed");
+    write(root, DRAFT, &proposal)?;
+    assert!(project(&pair, &w, root).is_err());
+    Ok(())
+}
+
+#[test]
 fn unscoped_label_can_be_reviewed_but_never_supplies_an_assertion() -> Result<()> {
     let s = fixture()?;
     s.db.execute("UPDATE page SET body='HEART.'", [])?;
