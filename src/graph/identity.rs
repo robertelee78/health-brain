@@ -718,6 +718,12 @@ pub(crate) struct Args {
     /// Open a single source uncertainty returned by --lookup
     #[arg(long)]
     expand: Option<String>,
+    /// Replay reviewed lookup paths against a separate frozen case file.
+    #[arg(long, requires = "case_sha256", conflicts_with_all = ["lookup","expand"])]
+    check_paths: Option<PathBuf>,
+    /// Independently retained SHA-256 of the exact case file.
+    #[arg(long, requires = "check_paths")]
+    case_sha256: Option<String>,
 }
 
 pub(crate) fn run(args: Args) -> Result<()> {
@@ -726,7 +732,18 @@ pub(crate) fn run(args: Args) -> Result<()> {
         request,
         args.input.parent().context("missing input directory")?,
     )?;
-    if let Some(query) = args.lookup {
+    if let Some(path) = args.check_paths {
+        let bytes = std::fs::read(path)?;
+        ensure!(
+            Some(super::readings::digest(&bytes)) == args.case_sha256,
+            "changed path cases"
+        );
+        let super::unique::Unique(cases) = serde_json::from_slice(&bytes)?;
+        let summary = lookup::check_paths(&report, cases)?;
+        crate::emit(&summary)?;
+        ensure!(summary["failed"] == 0, "reviewed retrieval failures");
+        Ok(())
+    } else if let Some(query) = args.lookup {
         crate::emit(&lookup::search(&report, &query)?)
     } else if let Some(id) = args.expand {
         crate::emit(lookup::expand(&report, &id)?)

@@ -3,6 +3,8 @@
 use super::super::claims::Frequency;
 use super::*;
 use unicode_casefold::UnicodeCaseFold;
+mod paths;
+pub(super) use paths::check_paths;
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
