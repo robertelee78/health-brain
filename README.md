@@ -353,6 +353,11 @@ citations are reported separately from precision on anchored proposals. An
 unmatched proposal has not earned credit; that is not a judgment about the
 medical accuracy of the book. No rule earns automatic approval by abstaining.
 
+After scoring, `health-brain vocabulary --db "$BOOK" --trial "$TRIAL" --reference "$REFERENCE"`
+checks that every gap from the reference and valid first submissions has a
+source-backed decision. It cannot install a label or approve a graph. A detail
+kept in context must remain available in the cited passage.
+
 For individual assertion arrays, use `score --reference FILE --predictions FILE`
 with optional `--equivalences FILE` for independently reviewed boundaries.
 Inspect an **unverified** snapshot with `query --db BOOK --graph FILE --unit ID`.

@@ -106,6 +106,8 @@ enum Command {
     },
     /// Replay a frozen private experiment offline; never invokes a reader
     Benchmark(graph::benchmark::Args),
+    /// Reconcile private vocabulary decisions against frozen evidence, without adoption
+    Vocabulary(graph::benchmark::Args),
     /// Inspect compact evidence or expand an assertion in an unverified snapshot
     Query(graph::query::Args),
     /// Compare frozen assertion sets offline, without inference
@@ -228,6 +230,7 @@ fn main() -> Result<()> {
         Command::Adjudicate(args) => emit(&graph::readings::adjudicate(args)?),
         Command::Registry(args) => emit(&graph::registry::run(args)?),
         Command::Benchmark(args) => emit(&graph::benchmark::run(args)?),
+        Command::Vocabulary(args) => emit(&graph::benchmark::vocabulary::run(args)?),
         Command::Query(args) => emit(&graph::query::run(args)?),
         Command::Score(args) => emit(&graph::score::run(args)?),
         Command::Shadow {

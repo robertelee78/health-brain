@@ -9,6 +9,7 @@ use std::{
 };
 
 mod retrieval;
+pub(crate) mod vocabulary;
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
