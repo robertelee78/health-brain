@@ -4,6 +4,7 @@
 use super::super::{freeze::Proof, unique::Unique};
 use super::*;
 
+mod causes;
 mod independent;
 pub(super) use independent::capture;
 mod temporal;
@@ -178,6 +179,7 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
     }
     let mut claims = BTreeMap::new();
     let mut orders = None;
+    let listed = causes::candidates(w)?;
     for c in d.claims.drain(..) {
         let id = c.validate(w.source)?;
         if c.relation == registry::Relation::After && orders.is_none() {
@@ -186,9 +188,10 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
         // Replay every role and qualifier across page boundaries. The local
         // checker sees only the predicate's piece and cannot attest a split
         // sentence. Independent editorial findings are still mandatory.
-        if !orders
-            .as_ref()
-            .is_some_and(|candidates| candidates.contains(&c))
+        if listed.get(&id) != Some(&c)
+            && !orders
+                .as_ref()
+                .is_some_and(|candidates| candidates.contains(&c))
         {
             c.check_source_review(w.source)?;
         }
@@ -199,6 +202,12 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
             "claim predicate outside target"
         );
         ensure!(claims.insert(id, c).is_none(), "duplicate source claim");
+    }
+    if listed.keys().any(|id| claims.contains_key(id)) {
+        ensure!(
+            listed.keys().all(|id| claims.contains_key(id)),
+            "incomplete numbered list: check every cause"
+        );
     }
     let mut records = Entries::new();
     for (id, c) in &claims {
@@ -297,6 +306,7 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let p = inventory(pair, w, dir)?;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
     output["temporal_candidates"] = json!(temporal::extract(w)?);
+    output["cause_candidates"] = json!(causes::candidates(w)?);
     if dir.join(DRAFT).try_exists()? {
         let (sha, _, records) = draft(w, dir, &p)?;
         output["draft_sha256"] = json!(sha);

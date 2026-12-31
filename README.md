@@ -397,6 +397,9 @@ reviewed as `no_relevant_assertion`. It cannot supply a medical claim.
 orderings from the continuous text, retaining stated durations and “until”
 limits. These are drafts, not approvals. Check the referents and surrounding
 restrictions; no sentence or source piece is discharged by a match.
+`cause_candidates` links an explicit “most frequent causes” introduction
+to numbered items in source order. Each item retains its own citation.
+Following sentences still need review; the numbers do not imply chronology.
 For “After this … may be …” the preceding stage is a **proposed**
 antecedent, including its duration and endpoint. The alternatives remain
 together until an editor checks which instructions apply to each.
