@@ -7,7 +7,7 @@ use super::*;
 mod temporal;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
-pub(in crate::graph) const METHOD: &str = "independent_source:1";
+pub(in crate::graph) const METHOD: &str = "independent_source:2";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)
@@ -159,7 +159,7 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
             .as_ref()
             .is_some_and(|candidates| candidates.contains(&c))
         {
-            c.check_support(w.source)?;
+            c.check_source_review(w.source)?;
         }
         ensure!(
             c.predicate
