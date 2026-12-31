@@ -2,6 +2,46 @@ use super::*;
 use crate::graph::readings::tests::{fixture, sign};
 
 #[test]
+fn reasons_keep_the_original_comparison_not_a_nearby_duplicate() -> Result<()> {
+    use crate::graph::claims::{Detail, Qualifier, Relation, Target};
+    let s = fixture()?;
+    let text = "Café. It is better to rest than to run; first, because pain passes sooner; and second, because fatigue is less. Do not run.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.chars().count()],
+    )?;
+    let unit = s.unit("u")?;
+    let cite = |t: &str| {
+        let start = text.find(t).unwrap();
+        s.anchor(&unit, start..start + t.len())
+    };
+    let mut c = Claim {
+        subject: cite("rest")?,
+        relation: Relation::ExpectedBenefit,
+        predicate: cite("passes")?,
+        object: cite("pain")?,
+        qualifiers: vec![],
+    };
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.push(Qualifier {
+        target: Target::Relation,
+        detail: Detail::Alternative,
+        evidence: cite("run")?,
+    });
+    c.check_source_review(&s)?;
+    assert!(c.check_support(&s).is_err());
+    c.predicate = cite("fatigue is")?;
+    assert!(c.check_source_review(&s).is_err());
+    c.object = cite("fatigue")?;
+    c.check_source_review(&s)?;
+    let last = text.rfind("run").unwrap();
+    c.qualifiers[0].evidence = s.anchor(&unit, last..last + 3)?;
+    assert!(c.check_source_review(&s).is_err());
+    Ok(())
+}
+
+#[test]
 fn prospective_frequency_and_relief_require_exact_roles_and_occurrences() -> Result<()> {
     use crate::graph::claims::{Detail, Frequency, Qualifier, Relation, Target};
     let s = fixture()?;
