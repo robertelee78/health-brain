@@ -373,7 +373,7 @@ or source uncertainty. Never retry. Keep the entire ledger immutable:
 `readings --require-complete` replays these records as well as any
 `decisions.json` map (card ID to rejection or uncertainty only).
 
-### Review directly from the book, without inference
+### Review directly from the book
 
 For an authorized audit, freeze a disjoint held-out list of complete
 `[chapter, article]` paths as JSON before seeing answers. Run
@@ -420,6 +420,18 @@ together until an editor checks which instructions apply to each.
    Missing, changed, unsupported or self-approved material blocks closure.
    Original attempts remain in the audit; only independently checked
    records enter the scoped snapshot. This is not approval of the edition.
+
+Instead of a human `source-check.json`, a model-authored draft may use
+`readings BOOK --ledger DIR --unit ID --verify-source opus` (or `glm`,
+`gpt`). This explicitly requests one independent check. Name the author
+as `provider/model` and list **all** contributing model identities,
+including the author, in `contributors`. The reviewer must come from a
+different base family. The review sees the complete article, source spans,
+proposals and dispositions, not the editor's rationale or benchmark answers.
+A started check cannot be retried. Replay without `--verify-source`.
+Missing findings, conflicting identities or reported omissions block
+closure. Send substantive disputes and the audit sample to the owner.
+Model-verified evidence is reported separately from human adjudication.
 
 ## Measure extraction before review
 

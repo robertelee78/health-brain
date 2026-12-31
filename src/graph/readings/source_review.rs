@@ -1,16 +1,20 @@
-//! Prospective, human-authored source readings. Never overwrite an attempted
-//! reader response or derive acceptance from agreement. Bind the second
-//! person's findings to the exact first draft, original attempts and article.
+//! Prospective source readings. Never overwrite a reader attempt or derive
+//! acceptance from agreement. Bind independent findings to the exact draft,
+//! original attempts and article.
 use super::super::{freeze::Proof, unique::Unique};
 use super::*;
 
+mod independent;
+pub(super) use independent::capture;
 mod temporal;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
-pub(in crate::graph) const METHOD: &str = "independent_source:4";
+pub(in crate::graph) const METHOD: &str = "independent_source:5";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
-    Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)
+    Ok(dir.join(DRAFT).try_exists()?
+        || dir.join(CHECK).try_exists()?
+        || independent::attempted(dir)?)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -18,6 +22,8 @@ pub(super) fn present(dir: &Path) -> Result<bool> {
 struct Draft {
     binding: String,
     author: String,
+    #[serde(default)]
+    contributors: Vec<String>,
     claims: Vec<Claim>,
     patterns: Vec<Pattern>,
     decisions: BTreeMap<String, Decision>,
@@ -302,10 +308,24 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
 pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Entries)> {
     let p = inventory(pair, w, dir)?;
     let (sha, d, records) = draft(w, dir, &p)?;
-    let Unique(value) = serde_json::from_slice(
-        &fs::read(dir.join(CHECK)).context("independent source check required")?,
-    )?;
-    let check: Check = serde_json::from_value(value)?;
+    let (check, receipt) = if independent::attempted(dir)? {
+        ensure!(
+            !dir.join(CHECK).try_exists()?,
+            "conflicting review routes; send dispute to owner"
+        );
+        let (check, receipt) = independent::replay(w, dir, &sha, &d, &records)?;
+        (check, Some(receipt))
+    } else {
+        let Unique(value) = serde_json::from_slice(
+            &fs::read(dir.join(CHECK)).context("independent source check required")?,
+        )?;
+        let check: Check = serde_json::from_value(value)?;
+        ensure!(
+            !independent::model_identity(&check.reviewer),
+            "model verification needs a bound receipt"
+        );
+        (check, None)
+    };
     ensure!(check.draft_sha256 == sha, "changed source draft");
     let identity = |s: &str| {
         s.split_whitespace()
@@ -334,7 +354,13 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .values()
         .filter_map(|v| v["relation"].as_str().map(str::to_owned))
         .collect();
-    let audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"decisions":d.decisions,"check":check,"human_adjudicated":records});
+    let mut audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"contributors":d.contributors,"decisions":d.decisions,"check":check});
+    if let Some(receipt) = receipt {
+        audit["model_verification"] = receipt;
+        audit["model_verified"] = json!(records);
+    } else {
+        audit["human_adjudicated"] = json!(records);
+    }
     Ok((
         Proof {
             contract: registry::pin().into(),
