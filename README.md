@@ -288,6 +288,20 @@ the edition. This index never changes source quotations or claims.
 
 ## Capture an editorial reading
 
+To compile a closed grammar offline, use `health-brain registry --grammar care`
+or `health-brain readings BOOK --unit UNIT_ID --ledger DIRECTORY --grammar`.
+The latter uses section headings and marked introductions, keeps the full
+article and limits citations to its actual selectors. Use `--grammar all` to
+inspect the full vocabulary. Branches are `observation`, `course`, `care`
+and `preparation`; timing, restrictions and outcomes can span branches.
+An unknown or conflicting route falls back to the full vocabulary. A
+branch result cannot establish complete coverage.
+
+The `schema` field is for a decoder supporting JSON Schema `anyOf` and
+`const`. A valid label does not prove the quote exists or supports it.
+Grammar export makes no model request and does not change OMP capture:
+plain JSON capture below is locally validated, not constrained sampling.
+
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
 compares frozen readings offline. **Each inference run, including a blind
 reread, needs explicit prior owner authorization.** `--capture-family glm`

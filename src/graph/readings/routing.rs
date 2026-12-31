@@ -1,0 +1,162 @@
+//! Routing narrows a decoding task, not the meaning or coverage of a unit.
+//! An unrecognized or mixed section retains the entire closed vocabulary.
+use super::*;
+use clap::ValueEnum;
+use registry::Relation;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::graph) enum Branch {
+    All,
+    Observation,
+    Course,
+    Care,
+    Preparation,
+}
+
+impl Branch {
+    pub(in crate::graph) fn includes(self, r: Relation) -> bool {
+        use Relation::*;
+        if self == Self::All {
+            return true;
+        }
+        match r {
+            Sign | Examines | Finding | Interpretation | Resembles | Favors | WeighsAgainst
+            | WarningSign => self == Self::Observation,
+            Stage | Duration | Progression | Recovery | Recurrence | AttributedCause | Exposure
+            | RiskFactor | Complication | Outcome => self == Self::Course,
+            Before | After | ConcurrentWith => true,
+            TreatsCondition | RelievesSymptom | PreventsComplication | SupportsRecovery
+            | GeneralCare | Rest | Diet | Nursing | Hygiene | Procedure | EnvironmentalChange => {
+                self == Self::Care
+            }
+            Formulation | FormulationVariant | Ingredient | PreparationStep | Administration
+            | StopWhen | ChangeWhen | AdverseEffect | Caution | Contraindication | Combine
+            | AvoidCombination | Prefer | Substitute | AfterFailure | ExpectedBenefit
+            | ReportedResult => matches!(self, Self::Care | Self::Preparation),
+        }
+    }
+}
+
+fn route(path: &[String], text: &str) -> Branch {
+    let mut branch = None;
+    // Only an actual subheading or a marked lead-in is a routing cue. A
+    // condition title or an incidental word in prose cannot prune the labels.
+    let heading = text
+        .trim_start()
+        .strip_prefix("***")
+        .and_then(|s| s.split_once("***"))
+        .map(|(h, _)| h);
+    for label in path.iter().skip(2).map(String::as_str).chain(heading) {
+        let candidate = match label
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "signs" | "symptoms" | "diagnosis" | "examination" => Branch::Observation,
+            "causes" | "course" | "prognosis" => Branch::Course,
+            "treatment" | "remedies" | "care" => Branch::Care,
+            "preparation" | "directions" | "ingredients" => Branch::Preparation,
+            _ => continue,
+        };
+        branch = Some(match branch {
+            None => candidate,
+            Some(previous) if previous == candidate => previous,
+            Some(Branch::Care) if candidate == Branch::Preparation => Branch::Care,
+            Some(Branch::Preparation) if candidate == Branch::Care => Branch::Care,
+            _ => return Branch::All,
+        });
+    }
+    branch.unwrap_or(Branch::All)
+}
+
+fn compile(branch: Branch, selectors: Value) -> Value {
+    let mut positive = schema_for(selectors, branch);
+    // Make contradictory none/claims states impossible during sampling. A
+    // separate strict variant preserves the old receipt grammar byte-for-byte.
+    let negative = object(json!({
+        "none":{"const":true},"reason":choices("no_relevant_assertion insufficient_evidence ambiguous_meaning missing_label"),
+        "claims":{"const":[]},"patterns":{"const":[]},"flags":positive["properties"]["flags"],"changes":positive["properties"]["changes"]
+    }));
+    positive["properties"]["claims"]["minItems"] = json!(1);
+    positive["properties"]["none"] = json!({"const":false});
+    positive["properties"]["reason"] = json!({"const":"claims"});
+    let definitions: Vec<_> = registry::DEFINITIONS
+        .iter()
+        .filter(|d| branch.includes(d.relation))
+        .collect();
+    let schema = json!({"anyOf":[positive,negative]});
+    json!({"registry":registry::pin(),"branch":branch,"definitions":definitions,"schema":schema,
+        "scope":if branch==Branch::All {"all_registered_labels"}else{"branch_only"},
+        "next":if branch==Branch::All {None}else{Some(Branch::All)}})
+}
+
+pub(in crate::graph) fn grammar(branch: Branch) -> Value {
+    compile(branch, choices("previous target next"))
+}
+
+pub(super) fn request(w: &Window, requested: &str) -> Result<Value> {
+    let target = &w.parts["target"];
+    let branch = if requested == "auto" {
+        route(&target.unit.path, &target.text)
+    } else {
+        Branch::from_str(requested, false).map_err(anyhow::Error::msg)?
+    };
+    let mut result = compile(
+        branch,
+        json!({"type":"string","enum":w.parts.keys().collect::<Vec<_>>()}),
+    );
+    result["context"] = json!(w.context());
+    result["revision"] = json!(w.source.revision);
+    result["dependencies"] = json!(w.dependencies);
+    result["instructions"] = json!(format!(
+        "{}\nRead all of the supplied article. Use only this branch's labels. A claim outside this branch is not evidence that the ontology lacks a label. Flag uncovered text as suspected_omission and cite it. A branch-only abstention cannot close a unit.",
+        w.rules()
+    ));
+    result["binding"] = json!(digest(&serde_json::to_vec(&result)?));
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn no_heading_or_mixed_cues_never_force_a_label() {
+        let mut path = vec!["Chapter".to_owned(), "Treatment".to_owned()];
+        assert_eq!(route(&path, "He speaks of treatment."), Branch::All);
+        assert_eq!(route(&path, "***Treatment.***—At first ..."), Branch::Care);
+        path.push("Symptoms".into());
+        assert_eq!(route(&path, "***Treatment.***—At first ..."), Branch::All);
+        assert_eq!(route(&path, "Fever"), Branch::Observation);
+    }
+    #[test]
+    fn branch_excludes_wrong_role_but_never_forces_a_positive() -> Result<()> {
+        let answer = super::super::tests::sign();
+        let none = json!({"reason":"ambiguous_meaning","none":true,"patterns":[],"claims":[],"flags":[],"changes":[]});
+        for branch in Branch::value_variants() {
+            let g = grammar(*branch);
+            let schema = &g["schema"];
+            assert!(conforms(&none, schema));
+            assert_eq!(
+                conforms(&answer, schema),
+                matches!(branch, Branch::All | Branch::Observation)
+            );
+            let mut wrong = answer.clone();
+            wrong["none"] = json!(true);
+            assert!(!conforms(&wrong, schema));
+            let mut empty = none.clone();
+            empty["reason"] = json!("claims");
+            assert!(!conforms(&empty, schema));
+        }
+        let s = super::super::tests::fixture()?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let g = request(&w, "observation")?;
+        assert!(conforms(&answer, &g["schema"]));
+        let mut other = answer;
+        other["claims"][0]["predicate"][0]["where"] = json!("previous");
+        assert!(!conforms(&other, &g["schema"]));
+        assert_eq!(g["next"], "all");
+        Ok(())
+    }
+}
