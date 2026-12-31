@@ -1,0 +1,128 @@
+//! Count admitted records once, not once per reviewer or evidence span.
+//! Failed attempts and abstentions are different from source dispositions.
+use super::*;
+
+#[derive(Default, Serialize)]
+struct Counts {
+    verified: usize,
+    human_adjudicated: usize,
+    rejected: usize,
+    source_indeterminate: usize,
+}
+#[derive(Default, Serialize)]
+struct Article<'a> {
+    units: usize,
+    pieces: usize,
+    empty_pieces: usize,
+    no_claim_units: usize,
+    relations: BTreeMap<&'a str, Counts>,
+    attempts: BTreeMap<&'a str, usize>,
+    abstentions: BTreeMap<&'a str, usize>,
+}
+
+fn candidate<'a>(original: &'a Value, key: &str) -> Option<&'a str> {
+    if let Some(r) = original["verified"][key]["relation"].as_str() {
+        return Some(r);
+    }
+    if let Some(pair) = original["disputed"][key].as_array() {
+        return pair.iter().find_map(|c| c["relation"].as_str());
+    }
+    let (family, index) = key.split_once(":proposal:")?;
+    let index = index.parse::<u64>().ok()?;
+    let reader = readings::MODELS.iter().position(|m| m.2 == family)?;
+    original["readings"][reader]["retained"]
+        .as_array()?
+        .iter()
+        .find(|row| row["index"] == index)?["claim"]["relation"]
+        .as_str()
+}
+
+pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Result<Value> {
+    let manifest = &snapshot.manifest;
+    let units = source.units()?;
+    let mut articles = BTreeMap::<&[String], Article>::new();
+    let mut seen = BTreeSet::new();
+    for u in &units {
+        let Some(proof) = manifest.reviews.get(&u.id) else {
+            ensure!(!edition, "missing source unit {}", u.id);
+            continue;
+        };
+        let article = articles.entry(&u.path[..u.path.len().min(2)]).or_default();
+        article.units += 1;
+        article.pieces += u.pieces.len();
+        let audit = &proof.audit;
+        ensure!(
+            audit["method"] == readings::SOURCE_METHOD && audit["status"] == "complete",
+            "unreviewed unit {}",
+            u.id
+        );
+        let original = &audit["original"];
+        for reader in original["readings"]
+            .as_array()
+            .context("missing reader audit")?
+        {
+            let status = reader["status"].as_str().context("missing reader status")?;
+            if status != "missing" {
+                *article.attempts.entry(status).or_default() += 1;
+            }
+            if let Some(reason) = reader["reason"].as_str().filter(|r| *r != "claims") {
+                *article.abstentions.entry(reason).or_default() += 1;
+            }
+        }
+        let entries = audit["human_adjudicated"]
+            .as_object()
+            .context("missing source findings")?;
+        if !entries.keys().any(|k| k.starts_with("claim:")) {
+            article.no_claim_units += 1;
+        }
+        for (id, claim) in entries {
+            if !seen.insert(id) {
+                continue;
+            }
+            ensure!(
+                manifest
+                    .records
+                    .get(id)
+                    .is_some_and(|r| r.value == *claim && r.proofs.contains_key(&u.id)),
+                "unbound source record"
+            );
+            let label = claim["relation"].as_str().unwrap_or("pattern");
+            article
+                .relations
+                .entry(label)
+                .or_default()
+                .human_adjudicated += 1;
+        }
+        for (key, item) in audit["decisions"]
+            .as_object()
+            .context("missing dispositions")?
+        {
+            match item["disposition"].as_str() {
+                Some("no_relevant_assertion") => article.empty_pieces += 1,
+                Some(kind @ ("rejected" | "source_indeterminate")) => {
+                    let label = candidate(original, key).unwrap_or("unclassified");
+                    let counts = article.relations.entry(label).or_default();
+                    if kind == "rejected" {
+                        counts.rejected += 1;
+                    } else {
+                        counts.source_indeterminate += 1;
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+    ensure!(
+        seen.len() == manifest.records.len(),
+        "unreconciled graph records"
+    );
+    let rows: Vec<_> = articles
+        .into_iter()
+        .map(|(path, summary)| json!({"path":path,"summary":summary}))
+        .collect();
+    Ok(
+        json!({"scope":if edition {"edition"}else{"selected_units"},"source_revision":source.revision,
+        "evidence_revision":snapshot.evidence_revision,"source_units":units.len(),"reviewed_units":manifest.reviews.len(),
+        "records":seen.len(),"articles":rows}),
+    )
+}

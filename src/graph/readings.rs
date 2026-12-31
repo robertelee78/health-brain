@@ -27,8 +27,10 @@ mod source_review;
 pub(super) use replay::fixture;
 pub(super) use replay::{policy, replay};
 pub(super) use source_review::METHOD as SOURCE_METHOD;
+#[cfg(test)]
+pub(super) use source_review::tests::source_fixture;
 const REGISTRY: u32 = 3;
-const MODELS: [(&str, &str, &str); 2] = [
+pub(super) const MODELS: [(&str, &str, &str); 2] = [
     ("openai-codex", "gpt-5.6-sol", "gpt"),
     ("zai", "glm-5.4", "glm"),
 ];
@@ -142,6 +144,10 @@ fn schema_for(selectors: Value, branch: Branch) -> Value {
         "reason":choices("claims no_relevant_assertion insufficient_evidence ambiguous_meaning missing_label"),
         "flags":array(&flag),"changes":array(&spans),"claims":array(&claim),"patterns":array(&pattern)
     }))
+}
+
+pub(super) fn has_source_review(ledger: &Path, unit: &str) -> Result<bool> {
+    source_review::present(&ledger.join(digest(unit.as_bytes())))
 }
 
 pub(super) fn digest(bytes: &[u8]) -> String {

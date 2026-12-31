@@ -49,11 +49,74 @@ fn args(ledger: &Path) -> Args {
         file: PathBuf::new(),
         ledger: ledger.into(),
         unit: vec!["a".into(), "b".into()],
+        edition: false,
+        coverage: false,
         previous: None,
         revision: None,
         expect: None,
         actions: Default::default(),
     }
+}
+
+#[test]
+fn whole_source_ledger_replays_to_the_same_reviewed_question_paths() -> Result<()> {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Options {
+        #[command(flatten)]
+        request: Args,
+    }
+    let source = source()?;
+    source.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article',key))",
+        [],
+    )?;
+    source.db.execute("INSERT INTO evidence VALUES('edition','inventory','{\"work\":\"example\",\"edition\":\"test\"}')",[])?;
+    let dir = tempfile::tempdir()?;
+    let ledger = dir.path();
+    let entries = readings::source_fixture(&source, ledger, 0, &sequence())?;
+    let mut request = args(ledger);
+    request.unit.clear();
+    request.edition = true;
+    assert!(rebuild(&source, &request).is_err());
+    readings::source_fixture(&source, ledger, 1, &outcome())?;
+    let snapshot = rebuild(&source, &request)?;
+    let summary = coverage::report(&source, &snapshot, true)?;
+    assert_eq!(summary["reviewed_units"], 2);
+    assert_eq!(
+        summary["articles"][0]["summary"]["relations"]["sign"]["human_adjudicated"],
+        2
+    );
+    let hit = |id: &str| json!({"edition":snapshot.evidence_revision,"group":"named_conditions","role":"from_condition","claim":id,"via_signs":[],"attachments":[]});
+    let hits = entries
+        .keys()
+        .filter(|k| k.starts_with("claim:"))
+        .map(|k| hit(k))
+        .collect::<Vec<_>>();
+    let sequence_id = entries.keys().find(|k| k.starts_with("pattern:")).unwrap();
+    let cases = json!({"registry":registry::pin(),"snapshot":[snapshot.evidence_revision],
+        "link_revision":format!("links:1:{}",digest(b"{}")),"questions":{
+        "signs":{"query":"Y","unsupported":false,"hits":hits,"patterns":[sequence_id],"uncertainties":[]},
+        "no-result":{"query":"unmentioned","unsupported":true,"hits":[],"uncertainties":[]}}});
+    let bytes = serde_json::to_vec(&cases)?;
+    let path = ledger.join("cases.json");
+    fs::write(&path, &bytes)?;
+    let opts = Options::try_parse_from([
+        "freeze",
+        "fixture",
+        "--ledger",
+        ledger.to_str().unwrap(),
+        "--edition",
+        "--expect",
+        &snapshot.evidence_revision,
+        "--check-paths",
+        path.to_str().unwrap(),
+        "--case-sha256",
+        &digest(&bytes),
+    ])?;
+    let fresh = rebuild(&source, &opts.request)?;
+    projection::mount(&source, fresh)?.run(source, opts.request.actions)?;
+    Ok(())
 }
 
 #[test]
