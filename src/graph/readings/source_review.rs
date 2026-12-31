@@ -7,7 +7,7 @@ use super::*;
 mod temporal;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
-pub(in crate::graph) const METHOD: &str = "independent_source:2";
+pub(in crate::graph) const METHOD: &str = "independent_source:3";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join(DRAFT).try_exists()? || dir.join(CHECK).try_exists()?)
@@ -172,6 +172,22 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
     let mut records = Entries::new();
     for (id, c) in &claims {
         c.check_targets(&claims)?;
+        if c.relation == registry::Relation::ExpectedBenefit {
+            for q in c
+                .qualifiers
+                .iter()
+                .filter(|q| q.detail == crate::graph::claims::Detail::Alternative)
+            {
+                ensure!(
+                    claims
+                        .values()
+                        .any(|other| other.relation == registry::Relation::Prefer
+                            && other.subject == c.subject
+                            && other.object == q.evidence),
+                    "comparative benefit requires its cited preference"
+                );
+            }
+        }
         records.insert(id.clone(), serde_json::to_value(c)?);
     }
     for pattern in &d.patterns {
