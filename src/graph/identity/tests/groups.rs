@@ -246,6 +246,26 @@ fn care_lookup_retains_the_exact_step_for_a_linked_stop_condition() -> Result<()
         f.cite("redness appears")
     );
     assert!(!f.lookup("bruising")?.to_string().contains(&stop));
+    let report = run(f.root, &f.input)?;
+    let rev = &f.input["snapshot"][0];
+    let mut cases = json!({
+        "registry":crate::graph::registry::pin(), "link_revision":report.link_revision,
+        "snapshot":[rev], "questions":{
+            "Which dressing and when to stop?":{"query":"swelling","unsupported":false,
+                "hits":[{"edition":rev,"group":"illness_care","role":"to_condition","claim":course,
+                    "via_signs":[],"attachments":[[course,step],[step,stop]]}],"uncertainties":[]},
+            "Is a headache addressed?":{"query":"headache","unsupported":true,"hits":[],"uncertainties":[]}
+        }
+    });
+    let check = |data: &Value| lookup::check_paths(&report, data.clone());
+    assert_eq!(check(&cases)?["failed"], 0);
+    cases["questions"]["Which dressing and when to stop?"]["hits"][0]["attachments"][1] =
+        json!([course, stop]);
+    assert_eq!(check(&cases)?["failed"], 1);
+    cases["questions"]["Is a headache addressed?"]["query"] = json!("swelling");
+    assert_eq!(check(&cases)?["failed"], 2);
+    cases["snapshot"] = json!(["different"]);
+    assert!(check(&cases).is_err());
     Ok(())
 }
 

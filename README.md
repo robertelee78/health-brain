@@ -416,6 +416,22 @@ Use `--relation NAME` or `--term TEXT` to narrow the results, `--offset` to
 continue, or `--expand ID` to read the cited units across pages. Section
 restrictions are separate records, not automatically applicable to every remedy.
 
+### Check reviewed retrieval separately
+
+`health-brain identity INPUT --check-paths CASES --case-sha256 SHA256` runs
+the same grouped lookup as `--lookup`. Pin the exact case file independently.
+This check does not change first-pass extraction scores or grant publication.
+
+The JSON object pins `registry`, `snapshot` and `link_revision`. Its
+`questions` map keys are question IDs. Each value contains `query`,
+`unsupported`, `hits` and `uncertainties` (expected expandable notice IDs).
+For an unsupported query require no hits. Each expected hit names `edition`
+(the mounted evidence revision), `group`, `role`, `claim`, `via_signs`
+(revision/claim pairs) and `attachments` (target/dependent claim ID pairs).
+Use both pairs for a treatment → step → stop condition path. Moving the
+condition onto a different step fails, as do missing or unexpected answers.
+The independent editor must check the selected IDs against the source.
+
 ## Freeze and rebuild reviewed evidence offline
 
 ```sh
