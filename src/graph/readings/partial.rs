@@ -84,6 +84,24 @@ impl Partial {
         })
     }
 
+    pub(super) fn review_rows(&self) -> impl Iterator<Item = (&'static str, Value)> {
+        let retained = self.retained.iter().map(|row| ("proposal", json!(row)));
+        let rejected = self.rejected.iter().map(|row| ("rejected_row", json!(row)));
+        let deferred = self.deferred.iter().flat_map(|(field, rows)| {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(move |(index, raw)| {
+                    (
+                        "deferred",
+                        json!({"field":field, "index":index, "unverified":raw}),
+                    )
+                })
+        });
+        retained.chain(rejected).chain(deferred)
+    }
+
     pub(super) fn inspect(&self, index: usize) -> Result<Value> {
         let row = self
             .retained

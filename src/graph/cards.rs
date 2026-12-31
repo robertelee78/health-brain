@@ -16,6 +16,15 @@ pub(crate) struct Args {
     /// Inspect one partial reading's original zero-based claim (e.g. glm:0), read-only.
     #[arg(long, value_name = "FAMILY:INDEX", conflicts_with_all = ["decision", "addition", "capture"])]
     pub(super) inspect: Option<String>,
+    /// Walk the offline source review queue, including incomplete attempts. Read-only.
+    #[arg(long, conflicts_with_all = ["inspect", "decision", "addition", "capture"])]
+    pub(super) queue: bool,
+    /// Resume the same queue after a displayed cursor.
+    #[arg(long, requires = "queue")]
+    pub(super) after: Option<String>,
+    /// Include the whole governing article for the displayed queue item.
+    #[arg(long, requires = "queue")]
+    pub(super) context: bool,
     /// Record one decision for the displayed card (JSON).
     #[arg(long, conflicts_with_all=["addition","capture"])]
     pub(super) decision: Option<PathBuf>,
