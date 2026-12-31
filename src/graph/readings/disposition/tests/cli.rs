@@ -47,7 +47,7 @@ fn source_card_cli() -> Result<()> {
             let path = dir.join(format!("{family}.json"));
             store(
                 &path,
-                &json!({"binding":binding,"message":{"provider":provider,"model":model,"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","name":"yield","arguments":{"data":data}}]}}),
+                &json!({"binding":binding,"message":transport::synthetic(provider, model, &data.to_string())?}),
             )?;
             hashes.push(digest(&fs::read(path)?));
         }

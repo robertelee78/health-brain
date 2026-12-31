@@ -5,6 +5,7 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, io::BufReader, path::Path};
+pub(super) use support::cue;
 
 // The wire vocabulary is versioned together with semantic IDs. There is no
 // free-text fallback relation; unfamiliar vocabulary is held for review.

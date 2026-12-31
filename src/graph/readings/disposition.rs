@@ -336,7 +336,7 @@ impl Comparison {
         for (id, detail) in failures {
             self.fail_check(
                 &id,
-                json!({"kind":"failed_check", "rules":1, "detail":detail}),
+                json!({"kind":"failed_check", "rules":2, "detail":detail}),
             )?;
         }
         Ok(())

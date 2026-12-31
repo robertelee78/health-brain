@@ -210,6 +210,24 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
 }
 
 #[test]
+fn frozen_yield_requires_the_original_proof_even_with_unchanged_registry() -> Result<()> {
+    let source = source()?;
+    let units = source.units()?;
+    let tmp = tempfile::tempdir()?;
+    let ledger = tmp.path();
+    let origin = Contract::current()?;
+    let (mut proof, _) = readings::fixture(&source, ledger, 0, &sequence(), Some(&origin))?;
+    let deps = Dependencies::default();
+    assert!(readings::replay(&source, &units, 0, ledger, &deps, None).is_err());
+    let (restored, _) =
+        readings::replay(&source, &units, 0, ledger, &deps, Some((&origin, &proof)))?;
+    assert!(proof == restored);
+    proof.audit = Value::Null;
+    assert!(readings::replay(&source, &units, 0, ledger, &deps, Some((&origin, &proof))).is_err());
+    Ok(())
+}
+
+#[test]
 fn ordered_anchors_survive_editorial_and_processing_changes() -> Result<()> {
     let source = source()?;
     let collect = |answer: &Value| -> Result<_> {
@@ -299,7 +317,15 @@ fn book_cli() -> Result<()> {
                 data.clone()
             };
             fs::write(dir.join(format!("{family}.started")), binding.to_string())?;
-            fs::write(dir.join(format!("{family}.json")),json!({"binding":binding,"message":{"role":"assistant","provider":binding["provider"],"model":binding["model"],"stopReason":"toolUse","content":[{"type":"toolCall","name":"yield","arguments":{"data":answer}}]}}).to_string())?;
+            let message = crate::graph::transport::synthetic(
+                binding["provider"].as_str().unwrap(),
+                binding["model"].as_str().unwrap(),
+                &answer.to_string(),
+            )?;
+            fs::write(
+                dir.join(format!("{family}.json")),
+                json!({"binding":binding,"message":message}).to_string(),
+            )?;
         }
     }
     let args = ["--unit", a, "--unit", b];

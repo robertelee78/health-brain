@@ -2,18 +2,19 @@
 use super::*;
 use crate::anchors::Slice;
 use anyhow::{Context, bail};
+mod conditions;
 
 fn covers(e: &Evidence, unit: &str, s: Slice) -> bool {
     e.unit == unit && e.span.scan == s.scan && e.span.start <= s.start && e.span.end >= s.end
 }
 
-fn cue(word: &str) -> Option<Detail> {
+pub(in crate::graph) fn cue(word: &str) -> Option<Detail> {
     use super::{Frequency as F, Modality as M, Polarity as P};
     use Detail::{Characteristic, Exception, Frequency, Modality, Polarity};
     Some(match word {
         "always" | "invariably" => Frequency(F::Always),
-        "usually" | "ordinarily" | "commonly" | "generally" => Frequency(F::Usual),
-        "often" | "frequently" => Frequency(F::Frequent),
+        "usual" | "usually" | "ordinarily" | "commonly" | "generally" => Frequency(F::Usual),
+        "often" | "frequent" | "frequently" => Frequency(F::Frequent),
         "sometimes" | "occasionally" => Frequency(F::Sometimes),
         "rarely" | "seldom" => Frequency(F::Rare),
         "never" => Frequency(F::Never),
@@ -48,15 +49,16 @@ impl Claim {
             unit.scoped && unit.unresolved.is_empty(),
             "unresolved governing scope"
         );
-        let piece = unit
+        let index = unit
             .pieces
             .iter()
-            .find(|s| {
+            .position(|s| {
                 s.span.scan == p.span.scan
                     && s.span.start <= p.span.start
                     && s.span.end >= p.span.end
             })
             .context("missing governing piece")?;
+        let piece = &unit.pieces[index];
         let text = source.quote(piece.span)?;
         let before = p.span.start - piece.span.start;
         let after = p.span.end - piece.span.start;
@@ -100,6 +102,9 @@ impl Claim {
         }
         let phrase: String = text.chars().skip(left).take(right - left).collect();
         let lower = phrase.to_ascii_lowercase();
+        if self.relation.care_target() || self.relation == Relation::Ingredient {
+            conditions::check(self, source, &unit, index, sentence, &lower)?;
+        }
         ensure!(
             ![
                 "n't",
@@ -207,12 +212,14 @@ impl Claim {
                 .windows(2)
                 .any(|w| matches!(w, ["symptom" | "sign" | "manifestation", "of"]))
                 || words.contains(&"absent") && words.contains(&"in");
-            let forward = words
-                .windows(2)
-                .any(|w| matches!(w, ["presents", "with"] | ["characterized", "by"]))
-                || words
-                    .iter()
-                    .any(|w| matches!(*w, "shows" | "exhibits" | "lacks" | "causes" | "has"));
+            let forward = words.windows(2).any(|w| {
+                matches!(
+                    w,
+                    ["present" | "presents", "with"] | ["characterized", "by"]
+                )
+            }) || words
+                .iter()
+                .any(|w| matches!(*w, "shows" | "exhibits" | "lacks" | "causes" | "has"));
             // “A characteristic sign of Y is X” has both roles after the connector.
             if inverse
                 && self
@@ -264,7 +271,7 @@ impl Claim {
             }
         }
         // A matching token elsewhere in the article is not the governing occurrence.
-        let boundaries: Vec<_> = [", except", ", whatever ", ", and ", ", but "]
+        let boundaries: Vec<_> = [", except", ", whatever ", ", and ", " but ", " whereas "]
             .iter()
             .flat_map(|pattern| {
                 lower
@@ -296,6 +303,26 @@ impl Claim {
             let Some(detail) = cue(&token.to_ascii_lowercase()) else {
                 continue;
             };
+            // An exact frequency citation cannot also license a second
+            // interpretation, even under another target or a wider quote.
+            if matches!(detail, Detail::Frequency(_)) {
+                for q in &self.qualifiers {
+                    if matches!(
+                        q.detail,
+                        Detail::Degree | Detail::Modality(_) | Detail::Polarity(_)
+                    ) {
+                        ensure!(
+                            !q.evidence.iter().any(|e| {
+                                e.unit == p.unit
+                                    && e.span.scan == span.scan
+                                    && e.span.start < span.end
+                                    && span.start < e.span.end
+                            }),
+                            "cite frequency separately from degree, modality and polarity"
+                        );
+                    }
+                }
+            }
             if detail != Detail::Exception
                 && boundaries
                     .iter()
@@ -316,6 +343,12 @@ impl Claim {
                         .any(|e| local(e) && covers(e, &p.unit, span))
                 {
                     continue;
+                }
+                if matches!(detail, Detail::Frequency(_)) {
+                    ensure!(
+                        !hit && matches!(&q.evidence[..], [e] if e.span == span),
+                        "frequency needs one distinct cue"
+                    );
                 }
                 match detail {
                     Detail::Characteristic => ensure!(

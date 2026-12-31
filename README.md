@@ -287,15 +287,15 @@ the edition. This index never changes source quotations or claims.
 
 `health-brain readings 1892-book.sqlite --unit UNIT_ID --ledger DIRECTORY`
 compares frozen readings offline. **Each inference run, including a blind
-reread, needs explicit prior owner authorization.** Only
-`--capture` sends the unit and its complete contiguous chapter/article
-context to the configured OMP providers (`openai-codex/gpt-5.6-sol` and
-`zai/glm-5.4`). It can incur provider charges. Neither sees
-the other's answer. OMP requires a strict structured yield. Rust checks
-the actual provider, source quotes and qualified claims; a schema alone
-doesn't establish agreement. Keep the ledger: a started request without a valid
-completion requires investigation, not another automatic attempt.
-Keep both `.started` files alongside the receipts. The registry supplies
+reread, needs explicit prior owner authorization.** `--capture-family glm`
+requests one reading from `zai/glm-5.4`; `--capture-family gpt` selects
+`openai-codex/gpt-5.6-sol`. Use `--capture` only for an authorized pair.
+These options send the target with its governing article and can incur
+provider charges. Neither reader sees the other's answer. Request one JSON
+answer without tools. Rust checks the grammar, actual provider, original
+quotes and qualified claims locally. Invalid submissions are not sent back
+for another answer. Keep each `.started` file and its receipt; investigate
+incomplete attempts rather than repeating them. The registry supplies
 the base grammar. Only `where` is specialized to the article's exact selectors
 (`target`, adjacent `previous`/`next`, and `unit:N` for more distant parts).
 The rules digest binds this runtime grammar; offline replay checks it and the
