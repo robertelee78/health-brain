@@ -2,7 +2,7 @@ use super::super::readings::digest;
 use super::*;
 use rusqlite::{Connection, params};
 
-fn snapshot(claims: Vec<Value>) -> Result<Snapshot> {
+pub(in crate::graph) fn snapshot(claims: Vec<Value>) -> Result<Snapshot> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE evidence(kind,key,record); CREATE TABLE page(scan,body);
         INSERT INTO page VALUES(1,'É Tea calms cough.'),(2,'After meals.'),(3,'Avoid Milk in youth.'),(4,'Tea calms cough.');")?;
@@ -37,14 +37,14 @@ fn signed(mut body: Value) -> Value {
     body
 }
 
-fn remedy() -> Value {
+pub(in crate::graph) fn remedy() -> Value {
     signed(json!({"revision":"r","relation":"relieves_symptom",
         "roles":{"from_remedy":[span("a",1,2,"Tea")], "to_symptom":[span("a",1,12,"cough")]},
         "predicate":[span("a",1,6,"calms")],
         "qualifiers":[{"kind":"timing","target":"relation","evidence":[span("a",2,0,"After meals")]}]}))
 }
 
-fn warning() -> Value {
+pub(in crate::graph) fn warning() -> Value {
     signed(json!({"revision":"r","relation":"contraindication",
         "roles":{"from_intervention":[span("b",3,6,"Milk")],"to_restriction":[span("b",3,11,"in youth")]},
         "predicate":[span("b",3,0,"Avoid")],"qualifiers":[]}))

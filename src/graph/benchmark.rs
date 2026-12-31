@@ -161,6 +161,45 @@ fn extract(trial: &Value) -> Result<BTreeMap<String, Split>> {
     Ok(splits)
 }
 
+// An empty answer to a question is not an empty source unit. Include inherited
+// qualifier evidence and continuations, not just the first predicate piece.
+fn audit_empty(part: &Split) -> Result<Value> {
+    let mut cited = BTreeMap::<String, BTreeSet<String>>::new();
+    for row in &part.reference {
+        let (id, claim) = score::Assertion::parse(Unique(row.clone()))?;
+        for anchor in claim.anchors() {
+            cited
+                .entry(anchor.unit.clone())
+                .or_default()
+                .insert(id.clone());
+        }
+    }
+    let mut wrong = Vec::new();
+    let mut correct = Vec::new();
+    let mut spurious = Vec::new();
+    for decision in &part.dispositions {
+        let unit = string(&decision["unit"])?;
+        let empty = match string(&decision["status"])? {
+            "claims" => false,
+            "no_relevant_assertion"
+            | "insufficient_evidence"
+            | "ambiguous_meaning"
+            | "missing_label" => true,
+            _ => anyhow::bail!("unknown disposition"),
+        };
+        match (empty, cited.get(unit)) {
+            (true, Some(ids)) => wrong.push(json!({"unit":unit,"missed_ids":ids})),
+            (true, None) => correct.push(unit),
+            (false, None) => spurious.push(unit),
+            (false, Some(_)) => {}
+        }
+    }
+    Ok(
+        json!({"wrong_empty_decisions":wrong,"correct_empty_decisions":correct,
+        "claims_on_empty_units":spurious}),
+    )
+}
+
 fn unique(rows: &[Value]) -> Vec<Unique> {
     rows.iter().cloned().map(Unique).collect()
 }
@@ -221,6 +260,7 @@ pub(crate) fn run(args: Args) -> Result<Value> {
         let rust = score::score(unique(&part.reference), vec![], &[])?;
         let reader = score::score(unique(&part.reference), unique(&part.proposals), &reviews)?;
         let mut outcome = json!({"shared_omissions":reader["missing_ids"],"invalid":part.failures,"dispositions":part.dispositions,"reader_gaps":part.gaps});
+        outcome["empty_audit"] = audit_empty(&part)?;
         for (method, records, metrics) in [
             ("rust", Vec::new(), rust),
             ("escalated", unique(&part.proposals), reader),
@@ -244,6 +284,49 @@ mod tests {
         assert!(first(&r).is_err());
         assert!(first(&json!({"calls":[]})).is_err());
     }
+    #[test]
+    fn missing_disposition_is_not_an_empty_decision() {
+        let trial = json!({
+            "plan":{"inventory":"i"},
+            "inventory":{"sections":[{"split":"held_out","units":[{"id":"u"}]}]},
+            "rust":{"registry":registry::pin(),"inventory_sha256":"i","source_revision":"r",
+                "decisions":[{"unit":{"id":"u"},"split":"held_out","coverage":[],"disposition":"escalated"}]},
+            "readings":[{"receipt":{"rc":0,"models":[["zai","glm-5.4"]],"accepted":["a"],
+                "calls":[{"name":"yield","id":"a","arguments":{"data":{"dispositions":[],"claims":[],"gaps":[]}}}]}}]
+        });
+        let error = extract(&trial).err().expect("missing decision");
+        assert_eq!(error.to_string(), "missing dispositions");
+    }
+
+    #[test]
+    fn audit_separates_empty_units_from_missed_governing_evidence() -> Result<()> {
+        let span = |unit: &str, start: usize| json!([{"unit":unit,"piece":1,"scan":1,"start":start,"end":start+1,"quote":"X"}]);
+        let mut record = json!({"revision":"r","relation":"sign",
+            "roles":{"from_condition":span("u",0),"to_sign":span("u",2)},
+            "predicate":span("u",1),
+            "qualifiers":[{"kind":"condition","target":"relation","evidence":span("prior",3)}]});
+        let id = digest(&serde_json::to_vec(&record)?);
+        record["id"] = json!(id);
+        let part = Split {
+            reference: vec![record],
+            dispositions: vec![
+                json!({"unit":"prior","status":"no_relevant_assertion"}),
+                json!({"unit":"heading","status":"no_relevant_assertion"}),
+                json!({"unit":"empty","status":"claims"}),
+                json!({"unit":"u","status":"claims"}),
+            ],
+            ..Split::default()
+        };
+        let report = audit_empty(&part)?;
+        assert_eq!(
+            report["wrong_empty_decisions"],
+            json!([{"unit":"prior","missed_ids":[id]}])
+        );
+        assert_eq!(report["correct_empty_decisions"], json!(["heading"]));
+        assert_eq!(report["claims_on_empty_units"], json!(["empty"]));
+        Ok(())
+    }
+
     #[test]
     fn ordinal_is_piece_local_and_offsets_count_scalars() -> Result<()> {
         let p = [json!({"unit":"u","span":{"start":30,"scan":4},"quote":"æ pain, pain"})];

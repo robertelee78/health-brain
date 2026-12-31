@@ -129,9 +129,17 @@ pub(super) fn exercise(
             let required = list(&case["required"])?;
             let mut covered = BTreeSet::new();
             let mut unsupported = 0;
+            // The prose prohibition is not a list of IDs. Only independently
+            // approved paths for this question can answer it. A valid path for a
+            // neighboring question is not permission to transfer its warning.
+            let mut forbidden = Vec::new();
             for id in found.union(&restrictions) {
                 if let Some(r) = matches.get(id.as_str()) {
-                    covered.insert(*r);
+                    if required.iter().any(|v| v == r) {
+                        covered.insert(*r);
+                    } else if found.contains(id) {
+                        forbidden.push(id);
+                    }
                 } else {
                     unsupported += 1;
                 }
@@ -141,17 +149,54 @@ pub(super) fn exercise(
                 .filter(|r| !covered.contains(r.as_str().unwrap_or_default()))
                 .count();
             // An unverified extra is a failure, never an automatic finding that the book is wrong.
-            let pass = if required.is_empty() {
-                found.is_empty()
-            } else {
-                missing == 0 && unsupported == 0 && !found.is_empty() && missing_context.is_empty()
-            };
+            let pass = forbidden.is_empty()
+                && unsupported == 0
+                && if required.is_empty() {
+                    found.is_empty()
+                } else {
+                    missing == 0 && !found.is_empty() && missing_context.is_empty()
+                };
             results.push(json!({"route":family,"ordinal":ordinal+1,"question_id":digest(string(&case["question"])?.as_bytes()),
                 "unsupported_question":required.is_empty(),"missing_required":missing,"unconfirmed_returns":unsupported,
                 "required_ids":required,"forbidden":case["forbidden"],
                 "preview_ids":found,"restriction_ids":restrictions,"expanded_pieces":expanded,
-                "missing_context":missing_context,"forbidden_check":if unsupported>0 {"unresolved"} else {"no_unmatched_returns"},"pass":pass}));
+                "missing_context":missing_context,"off_path_answers":forbidden,
+                "forbidden_check":if !forbidden.is_empty() {"off_path"} else if unsupported>0 {"unresolved"} else {"no_unmatched_returns"},"pass":pass}));
         }
     }
     Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::query::tests::{remedy, snapshot, warning};
+
+    #[test]
+    fn neighboring_warning_is_not_authorized_as_an_answer() -> Result<()> {
+        let a = remedy();
+        let b = warning();
+        let graph = snapshot(vec![a.clone(), b.clone()])?;
+        let units = BTreeMap::from([("s".into(), "a".into())]);
+        let routes = json!([{"section":"s","question":"Relief?","route":"care"},
+            {"section":"s","question":"Percentage?","route":"percentage"}]);
+        let reference = json!({"archive":{"source.json":{"s":[
+            {"unit":"a","scan":1,"start":0,"end":18,"quote":"É Tea calms cough."},
+            {"unit":"a","scan":2,"start":0,"end":12,"quote":"After meals."},
+            {"unit":"b","scan":3,"start":0,"end":20,"quote":"Avoid Milk in youth."}
+        ]}},"final":{"cases":{"s":[
+            {"question":"Relief?","context":[1,2],"required":["relief"],"forbidden":"Do not assign the milk warning to tea."},
+            {"question":"Percentage?","context":[1,2,3],"required":[],"forbidden":"No rate stated."}
+        ]}}});
+        let metrics = json!({"matched_pairs":[
+            {"prediction_id":a["id"],"reference_id":"relief"},
+            {"prediction_id":b["id"],"reference_id":"other"}]});
+        let result = exercise(&graph, &units, &routes, &reference, &metrics)?;
+        assert_eq!(result[0]["missing_required"], 0);
+        assert_eq!(result[0]["off_path_answers"], json!([b["id"]]));
+        assert_eq!(result[0]["pass"], false);
+        assert_eq!(result[1]["pass"], true);
+        assert_eq!(result[1]["preview_ids"], json!([]));
+        Ok(())
+    }
 }

@@ -14,7 +14,7 @@ use std::{
 use unicode_casefold::UnicodeCaseFold;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[derive(clap::Args)]
 pub(crate) struct Args {
