@@ -183,6 +183,30 @@ fn decide<'a>(
     })
 }
 
+// Prospective audit only. No title index, candidate spelling, or partial
+// construction can close a unit. Keep complex and negative signs in review.
+pub(super) fn audit_candidate(
+    source: &Source,
+    unit: &Unit,
+) -> Result<Option<(&'static str, Option<Claim>)>> {
+    if unit.path.len() < 2 || !unit.scoped || !unit.unresolved.is_empty() {
+        return Ok(None);
+    }
+    let mut text = source.text(unit)?;
+    text.make_ascii_lowercase();
+    Ok(match parse(source, unit, &text, 0)? {
+        Prediction::Complete(c)
+            if c.qualifiers.is_empty()
+                && unit.pieces.len() == 1
+                && check_continuation(source, unit, &c).is_ok()
+                && c.check_support(source).is_ok() =>
+        {
+            Some(("explicit_sign:1", Some(c)))
+        }
+        Prediction::Empty("standalone_section_label") => Some(("section_label:1", None)),
+        _ => None,
+    })
+}
 // Parsing requires the exact article as the condition. Only competing article
 // destinations for that spelling count, never repeated subheadings.
 fn ambiguous_article(names: &Titles<'_>, unit: &Unit) -> bool {
