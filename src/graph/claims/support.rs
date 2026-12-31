@@ -54,6 +54,14 @@ impl Claim {
     }
 
     pub(in crate::graph) fn check_support(&self, source: &Source) -> Result<()> {
+        self.check_construction(source, false)
+    }
+
+    pub(in crate::graph) fn check_source_review(&self, source: &Source) -> Result<()> {
+        self.check_construction(source, true)
+    }
+
+    fn check_construction(&self, source: &Source, prospective: bool) -> Result<()> {
         let p = self.predicate.first().context("missing predicate")?;
         let unit = source.unit(&p.unit)?;
         let continued_sign = unit.pieces.len() > 1 && self.relation == Relation::Sign;
@@ -167,25 +175,28 @@ impl Claim {
         ) {
             ensure!(
                 unit.role == "text"
-                    && words.iter().any(|w| matches!(
-                        *w,
-                        "treats"
-                            | "treat"
-                            | "treated"
-                            | "relieve"
-                            | "relieves"
-                            | "relieved"
-                            | "quiets"
-                            | "applicable"
-                            | "use"
-                            | "used"
-                            | "give"
-                            | "given"
-                            | "apply"
-                            | "recommended"
-                            | "cures"
-                            | "administer"
-                    )),
+                    && ((prospective
+                        && self.relation == Relation::RelievesSymptom
+                        && matches!(words.as_slice(), ["will", "diminish"] | ["diminishes"]))
+                        || words.iter().any(|w| matches!(
+                            *w,
+                            "treats"
+                                | "treat"
+                                | "treated"
+                                | "relieve"
+                                | "relieves"
+                                | "relieved"
+                                | "quiets"
+                                | "applicable"
+                                | "use"
+                                | "used"
+                                | "give"
+                                | "given"
+                                | "apply"
+                                | "recommended"
+                                | "cures"
+                                | "administer"
+                        ))),
                 "a heading alone cannot establish treatment or relief"
             );
             let passive = words.ends_with(&["by"])
@@ -315,6 +326,21 @@ impl Claim {
                 .split(|c: char| !c.is_alphabetic())
                 .any(|w| matches!(w, "but" | "whereas" | "and" | "or"))
         };
+        // A sentence-initial quantifier over cases, not the intensity of
+        // a finding. Keep the full phrase as one occurrence. Historic reader
+        // receipts use the earlier token-only grammar.
+        let leading = lower.trim_start();
+        let prefix = "in most cases";
+        let frequency = if prospective
+            && leading
+                .strip_prefix(prefix)
+                .is_some_and(|tail| tail.starts_with([',', ' ', '\n', '\t']))
+        {
+            let start = sentence.start + lower[..lower.len() - leading.len()].chars().count();
+            (start + prefix.len() <= p.span.start).then_some(start)
+        } else {
+            None
+        };
         let mut at = sentence.start;
         let mut matched = vec![false; self.qualifiers.len()];
         for part in phrase.split_inclusive(|c: char| !c.is_alphabetic()) {
@@ -325,7 +351,17 @@ impl Claim {
                 end: at + token.chars().count(),
             };
             at += part.chars().count();
-            let Some(detail) = cue(&token.to_ascii_lowercase()) else {
+            let (span, detail) = if frequency == Some(span.start) {
+                (
+                    Slice {
+                        end: span.start + prefix.len(),
+                        ..span
+                    },
+                    Detail::Frequency(Frequency::Usual),
+                )
+            } else if let Some(detail) = cue(&token.to_ascii_lowercase()) {
+                (span, detail)
+            } else {
                 continue;
             };
             // An exact frequency citation cannot also license a second

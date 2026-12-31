@@ -2,6 +2,55 @@ use super::*;
 use crate::graph::readings::tests::{fixture, sign};
 
 #[test]
+fn prospective_frequency_and_relief_require_exact_roles_and_occurrences() -> Result<()> {
+    use crate::graph::claims::{Detail, Frequency, Qualifier, Relation, Target};
+    let s = fixture()?;
+    let text = "É. In most cases the swelling recedes. Warmth will diminish pain.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.chars().count()],
+    )?;
+    let unit = s.unit("u")?;
+    let cite = |t: &str| {
+        let start = text.find(t).unwrap();
+        s.anchor(&unit, start..start + t.len())
+    };
+    let mut c = Claim {
+        subject: cite("swelling")?,
+        relation: Relation::Progression,
+        predicate: cite("recedes")?,
+        object: cite("recedes")?,
+        qualifiers: vec![],
+    };
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.push(Qualifier {
+        target: Target::Claim,
+        detail: Detail::Frequency(Frequency::Usual),
+        evidence: cite("In most cases")?,
+    });
+    c.check_source_review(&s)?;
+    assert!(c.check_support(&s).is_err());
+    c.qualifiers[0].evidence = cite("most")?;
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers[0].evidence = cite("In most cases")?;
+    c.qualifiers[0].detail = Detail::Frequency(Frequency::Always);
+    assert!(c.check_source_review(&s).is_err());
+    let mut relief = Claim {
+        subject: cite("Warmth")?,
+        relation: Relation::RelievesSymptom,
+        predicate: cite("will diminish")?,
+        object: cite("pain")?,
+        qualifiers: vec![],
+    };
+    relief.check_source_review(&s)?;
+    assert!(relief.check_support(&s).is_err());
+    std::mem::swap(&mut relief.subject, &mut relief.object);
+    assert!(relief.check_source_review(&s).is_err());
+    Ok(())
+}
+
+#[test]
 fn offline_rebuild_replays_independent_empty_units_and_rejects_missing_check() -> Result<()> {
     let s = fixture()?;
     let units = s.units()?;
