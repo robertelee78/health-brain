@@ -17,7 +17,8 @@ const CHECK: &str = "source-check.json";
 pub(in crate::graph) const METHOD: &str = "independent_source:5";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
-    Ok(dir.join(DRAFT).try_exists()?
+    Ok(dir.join("correction").try_exists()?
+        || dir.join(DRAFT).try_exists()?
         || dir.join(CHECK).try_exists()?
         || independent::attempted(dir)?
         || residual::attempted(dir)?)
@@ -343,8 +344,89 @@ fn draft(w: &Window, dir: &Path, p: &Plan) -> Result<(String, Draft, Entries)> {
     Ok((digest(&bytes), d, records))
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Resolution {
+    draft_sha256: String,
+    receipt_sha256: String,
+    owner: String,
+    decision: String,
+    rationale: String,
+    evidence: Vec<Evidence>,
+}
+
+struct ReviewPath {
+    path: std::path::PathBuf,
+    plan: Plan,
+    prior: Option<(Entries, BTreeSet<String>, Value)>,
+}
+
+impl ReviewPath {
+    fn read(&self, w: &Window) -> Result<(String, Draft, Entries)> {
+        let current = draft(w, &self.path, &self.plan)?;
+        if let Some((records, contributors, _)) = &self.prior {
+            ensure!(
+                records.keys().ne(current.2.keys()),
+                "correction requires changed source records"
+            );
+            ensure!(
+                contributors
+                    .iter()
+                    .all(|id| current.1.contributors.contains(id)),
+                "missing prior contributor or disputed reviewer"
+            );
+        }
+        Ok(current)
+    }
+}
+
+fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
+    let mut plan = inventory(pair, w, root)?;
+    let path = root.join("correction");
+    if !path.try_exists()? {
+        return Ok(ReviewPath {
+            path: root.to_owned(),
+            plan,
+            prior: None,
+        });
+    }
+    ensure!(
+        !root.join(CHECK).try_exists()? && !path.join("correction").try_exists()?,
+        "conflicting or repeated correction"
+    );
+    let (sha, old, records) = draft(w, root, &plan)?;
+    let (receipt, reviewer) = independent::disputed(w, root, &sha, &old, &records)?;
+    let Unique(value) = serde_json::from_slice(&fs::read(path.join("resolution.json"))?)?;
+    let resolution: Resolution = serde_json::from_value(value)?;
+    ensure!(
+        resolution.draft_sha256 == sha
+            && resolution.receipt_sha256 == digest(&serde_json::to_vec(&receipt)?),
+        "stale owner resolution"
+    );
+    ensure!(
+        !resolution.owner.trim().is_empty()
+            && !independent::model_identity(&resolution.owner)
+            && !old.contributors.contains(&resolution.owner)
+            && !resolution.decision.trim().is_empty()
+            && !resolution.rationale.trim().is_empty(),
+        "owner decision and rationale required"
+    );
+    citations(w, &resolution.evidence)?;
+    let mut contributors: BTreeSet<_> = old.contributors.into_iter().collect();
+    contributors.insert(reviewer);
+    let prior = json!({"resolution":resolution,"verification":receipt,"draft":serde_json::from_slice::<Value>(&fs::read(root.join(DRAFT))?)?});
+    plan.binding = digest(&serde_json::to_vec(&(&plan.binding, &prior))?);
+    Ok(ReviewPath {
+        path,
+        plan,
+        prior: Some((records, contributors, prior)),
+    })
+}
+
 pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
-    let p = inventory(pair, w, dir)?;
+    let review = review_path(pair, w, dir)?;
+    let p = &review.plan;
+    let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
     output["temporal_candidates"] = json!(temporal::extract(w)?);
     output["cause_candidates"] = json!(causes::candidates(w)?);
@@ -352,7 +434,12 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
         output["extraction"] = result.clone();
     }
     if dir.join(DRAFT).try_exists()? {
-        let (sha, _, records) = draft(w, dir, &p)?;
+        let (sha, d, records) = review.read(w)?;
+        if review.prior.is_none()
+            && let Ok((receipt, _)) = independent::disputed(w, dir, &sha, &d, &records)
+        {
+            output["disputed_receipt_sha256"] = json!(digest(&serde_json::to_vec(&receipt)?));
+        }
         output["draft_sha256"] = json!(sha);
         output["records"] = json!(records);
     }
@@ -360,14 +447,17 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
 }
 
 pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Entries)> {
-    let p = inventory(pair, w, dir)?;
-    let (sha, d, records) = draft(w, dir, &p)?;
+    let root = dir;
+    let review = review_path(pair, w, root)?;
+    let (sha, d, records) = review.read(w)?;
+    let p = review.plan;
+    let dir = &review.path;
     let (check, receipt) = if independent::attempted(dir)? {
         ensure!(
             !dir.join(CHECK).try_exists()?,
             "conflicting review routes; send dispute to owner"
         );
-        let (check, receipt) = independent::replay(w, dir, &sha, &d, &records)?;
+        let (check, receipt) = independent::replay(w, root, dir, &sha, &d, &records)?;
         (check, Some(receipt))
     } else {
         let Unique(value) = serde_json::from_slice(
@@ -389,7 +479,15 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
     };
     let reviewer = identity(&check.reviewer);
     ensure!(
-        !reviewer.is_empty() && reviewer != identity(&d.author),
+        !reviewer.is_empty()
+            && reviewer != identity(&d.author)
+            && !d.contributors.iter().any(|id| identity(id) == reviewer)
+            && !review
+                .prior
+                .as_ref()
+                .is_some_and(|(_, _, prior)| prior["resolution"]["owner"]
+                    .as_str()
+                    .is_some_and(|owner| identity(owner) == reviewer)),
         "independent reviewer required"
     );
     for (id, record) in &records {
@@ -409,6 +507,9 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .filter_map(|v| v["relation"].as_str().map(str::to_owned))
         .collect();
     let mut audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"contributors":d.contributors,"decisions":d.decisions,"check":check});
+    if let Some((_, _, prior)) = review.prior {
+        audit["correction_of"] = prior;
+    }
     if let Some(result) = p.residual {
         audit["extraction"] = result;
     }
