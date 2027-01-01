@@ -175,6 +175,16 @@ In “The illness usually did not cause fever,” cite “illness” → “feve
 
 Pin reader and validation revisions. Check any model submission deterministically without preselected evidence. Preserve raw submissions and failures. No trimming or merging to create agreement. Route corrections through §3. Record attempts in the frozen trial ledger; never retry a correction as a diagnostic. Keep development diagnostics separate from fresh evaluation, which excludes previously used whole contexts.
 
+### Qualify a stated ranking separately from the link (v0.0.2)
+
+A relative rank is not an absolute frequency. When the author ranks a link against comparable links, preserve that comparison as a literal `degree` on the relation. This extends the relation-target rule above without inferring a score. A superlative describing an endpoint stays on that endpoint. A hedge on an endpoint degree is outside this rule: retain the wording, flag the gap and route to review. In “perhaps the most frequent of those causes”, cite “most frequent” as that degree and “perhaps” as `modality: uncertain` targeting the relation’s degree (`degree`), not the causal link. Return the complete wording, including “the”, in context. The author names a cause; the ranking alone is tentative. “The most frequent” by itself carries no uncertainty. “A frequent cause” gives frequency, not rank. “X may cause Y” qualifies the causal link, not a degree.
+
+Cite any stated comparison set (“of those causes”) as governing evidence for the degree, including the exact antecedent of a back-reference. If the reference cannot be resolved, withhold the ranking and route to review. Leave an unstated set unspecified; never infer a broader one.
+
+Permit `degree` as a target only for modality and only when exactly one relation-level degree in the same claim supplies the cited comparison. Never resolve by proximity alone. Require separate exact occurrences for the hedge and comparison, each attached to its governing words across source pieces. Reject missing, duplicate, detached or wrongly targeted qualifications, even with matching reader outputs. Route ambiguous attachment to review. Neither an unqualified paraphrase nor storing the hedge solely inside a quotation is enough.
+
+Use the same closed rule in extraction, review, scoring and frozen lookup. Searching either qualifier returns the same assertion with both qualifiers and full evidence. A filter for uncertain links or absolute frequency must not match on the qualified rank alone. Version the rule and grammar; preserve old receipts, reopen affected records and dependent links, and never mix revisions. This change authorizes no retries, new evaluation or rollout.
+
 ## Consequences
 
 Complete coverage is mandatory; duplicate model work is not. Exact citations, independent checks of substantive changes and review of failed rules cost time. Measure that effort alongside retrieval quality. A graph engine does not establish meaning. [ADR-003](ADR-003-rvf-packages.md) specifies persistence.
