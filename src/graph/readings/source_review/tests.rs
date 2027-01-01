@@ -84,6 +84,16 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
 #[test]
 #[ignore = "explicit subscription-backed synthetic citation check"]
 fn named_citations_glm_source_review() -> Result<()> {
+    mixed_findings("glm", "zai/glm-5.4")
+}
+
+#[test]
+#[ignore = "explicit subscription-backed synthetic citation check"]
+fn named_citations_kimi_source_review() -> Result<()> {
+    mixed_findings("kimi", "kimi-code-global/k3.1-pro")
+}
+
+fn mixed_findings(alias: &str, identity: &str) -> Result<()> {
     use crate::graph::claims::Relation;
     let s = fixture()?;
     // Different role counts in a single request: four assertions and eight
@@ -140,19 +150,55 @@ fn named_citations_glm_source_review() -> Result<()> {
         decisions[format!("piece:{i}")] = decision;
     }
     let author = "openai-codex/gpt-6.3-astra";
+    let mut contributors = vec![author];
+    if alias == "kimi" {
+        contributors.extend(["anthropic/claude-opus-5-6", "zai/glm-5.4"]);
+    }
     write(
         root,
         DRAFT,
-        &json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":claims,"patterns":[],"decisions":decisions}),
+        &json!({"binding":p["binding"],"author":author,"contributors":contributors,"claims":claims,"patterns":[],"decisions":decisions}),
     )?;
-    capture(&pair, &w, root, "glm", transport::review_request)?;
+    capture(&pair, &w, root, alias, transport::review_request)?;
     let (proof, actual) = project(&pair, &w, root)?;
     assert_eq!(actual.len(), 4);
     assert_eq!(
         proof.audit["check"]["findings"].as_object().unwrap().len(),
         12
     );
-    assert_eq!(proof.audit["check"]["reviewer"], "zai/glm-5.4");
+    assert_eq!(proof.audit["check"]["reviewer"], identity);
+    Ok(())
+}
+
+#[test]
+fn three_contributors_exclude_their_families_before_a_provider_start() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.first_key_value().unwrap();
+    let author = "openai-codex/gpt-6.3-astra";
+    let mut d = json!({"binding":p["binding"],"author":author,"contributors":[author,"anthropic/claude-opus-5-6","zai/glm-5.4"],"claims":[c],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"explicit sign"}}});
+    write(root, DRAFT, &d)?;
+    for reviewer in ["gpt", "glm", "opus"] {
+        assert!(
+            capture(&pair, &w, root, reviewer, |_, _, _, _| panic!(
+                "self review"
+            ))
+            .is_err()
+        );
+    }
+    d["contributors"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("kimi-code-global/k3.1-pro"));
+    write(root, DRAFT, &d)?;
+    assert!(capture(&pair, &w, root, "kimi", |_, _, _, _| panic!("self review")).is_err());
+    assert!(!independent::attempted(root)?);
     Ok(())
 }
 
@@ -495,6 +541,9 @@ fn human_source_review_needs_independent_findings_for_every_role_and_piece() -> 
     );
     for (field, value) in [
         ("reviewer", json!(" ADA  ")),
+        ("reviewer", json!("kimi-code-global/k3.1-pro")),
+        ("reviewer", json!("openai-codex/gpt-6.3-astra")),
+        ("reviewer", json!("modal/DeepSeek-V4.1-Flash")),
         ("draft_sha256", json!("stale")),
         ("findings", json!({(id):finding})),
     ] {

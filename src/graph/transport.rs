@@ -231,10 +231,12 @@ impl Capture {
         let Some(message) = self.message else {
             bail!(fault.unwrap_or("OMP returned no assistant completion"));
         };
-        let reason = if let Some(reason) = fault {
-            reason
-        } else if message["provider"] != provider || message["model"] != model {
+        let reason = if message["provider"] != provider || message["model"] != model {
             "OMP assistant identity does not match the requested provider and model"
+        } else if message["errorStatus"] == 429 {
+            "provider rate or quota limit (HTTP 429); attempt not retried"
+        } else if let Some(reason) = fault {
+            reason
         } else if result(&message).is_err() {
             "expected one completed plain JSON object"
         } else {
@@ -258,11 +260,19 @@ pub(super) fn answer(m: &Value) -> Value {
     let cost = m["usage"]["cost"]["total"]
         .as_f64()
         .filter(|usd| *usd >= 0.0);
-    json!({"provider":m["provider"],"model":m["model"],"role":m["role"],"stopReason":m["stopReason"],"content":content,"reported_usd":cost})
+    let mut public = json!({"provider":m["provider"],"model":m["model"],"role":m["role"],"stopReason":m["stopReason"],"content":content,"reported_usd":cost});
+    if let Some(code @ 400..=599) = m["errorStatus"].as_u64() {
+        public["errorStatus"] = json!(code);
+    }
+    public
 }
 
 pub(super) fn result(m: &Value) -> Result<Value> {
-    if m["role"] != "assistant" || m["stopReason"] != "stop" || !m["errorMessage"].is_null() {
+    if m["role"] != "assistant"
+        || m["stopReason"] != "stop"
+        || !m["errorMessage"].is_null()
+        || !m["errorStatus"].is_null()
+    {
         bail!("incomplete assistant answer")
     }
     let mut text = None;
@@ -416,6 +426,21 @@ mod tests {
             .unwrap_err();
         assert_eq!(failed_message(&err), Some(&end["message"]));
         assert!(!format!("{err:#} {err:?} {err:#?}").contains("private provider detail"));
+    }
+
+    #[test]
+    fn provider_limits_survive_redaction_without_becoming_a_schema_failure() {
+        let mut end = completion();
+        end["message"]["errorStatus"] = json!(429);
+        end["message"]["errorMessage"] = json!("private account details");
+        let err = Capture::read(end.to_string().as_bytes())
+            .finish("p", "m", false)
+            .unwrap_err();
+        assert!(err.to_string().contains("HTTP 429"));
+        let receipt = answer(failed_message(&err).unwrap());
+        assert_eq!(receipt["errorStatus"], 429);
+        assert!(!receipt.to_string().contains("private"));
+        assert!(result(&receipt).is_err());
     }
 
     #[test]
