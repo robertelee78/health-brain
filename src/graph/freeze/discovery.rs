@@ -9,6 +9,9 @@ pub(super) struct Options {
     /// Find literal wording in reviewed source pieces, including pieces with no claims.
     #[arg(long,requires="expect",conflicts_with_all=["source_piece","coverage","lookup","expand","check_paths","audit_plan"])]
     pub source_search: Option<String>,
+    /// Also locate passages by exact modern alias in this edition's pinned hint bundle.
+    #[arg(long, requires = "source_search")]
+    pub hint_root: Option<PathBuf>,
     /// Open a citation returned by --source-search at the same revision.
     #[arg(long,requires="expect",conflicts_with_all=["coverage","lookup","expand","check_paths","audit_plan"])]
     pub source_piece: Option<String>,
@@ -33,6 +36,10 @@ impl Options {
             query.as_ref().is_none_or(|q| !q.is_empty()),
             "empty source search"
         );
+        let passages = match (&self.hint_root, &query) {
+            (Some(root), Some(term)) => crate::graph::hints::matching_passages(source, root, term)?,
+            _ => BTreeSet::new(),
+        };
         let start = self.offset.unwrap_or(0);
         let limit = self.limit.unwrap_or(10) as usize;
         let mut hits = Vec::new();
@@ -45,7 +52,9 @@ impl Options {
             let a = &proof.audit;
             ensure!(
                 a["status"] == "complete"
-                    && (a["method"] == readings::SOURCE_METHOD || a["method"] == audit::METHOD),
+                    && (a["method"] == readings::SOURCE_METHOD
+                        || a["method"] == audit::METHOD
+                        || a["method"] == readings::WITHHELD),
                 "source discovery requires reviewed units"
             );
             for (i, piece) in unit.pieces.iter().enumerate() {
@@ -56,7 +65,9 @@ impl Options {
                 }
                 let quote = source.quote(s)?;
                 if let Some(q) = &query {
-                    if !quote.case_fold().collect::<String>().contains(q) {
+                    if !passages.contains(&piece.passage)
+                        && !quote.case_fold().collect::<String>().contains(q)
+                    {
                         continue;
                     }
                     if skipped < start {
@@ -68,19 +79,32 @@ impl Options {
                         break 'units;
                     }
                 }
-                let disposition = if a["method"] == audit::METHOD {
-                    if a["verified"]
+                let affected = |ids: &[Value]| {
+                    ids.iter()
+                        .filter_map(Value::as_str)
+                        .any(|id| snapshot.manifest.withheld_dependents.contains(id))
+                };
+                let disposition = if a["method"] == readings::WITHHELD {
+                    "withheld_dispute"
+                } else if a["method"] == audit::METHOD {
+                    let entries = a["verified"]
                         .as_object()
-                        .context("missing verified records")?
-                        .is_empty()
+                        .context("missing verified records")?;
+                    if entries
+                        .keys()
+                        .any(|id| snapshot.manifest.withheld_dependents.contains(id))
                     {
+                        "withheld_dispute"
+                    } else if entries.is_empty() {
                         "no_relevant_assertion"
                     } else {
                         "include"
                     }
                 } else {
                     let d = &a["decisions"][format!("piece:{i}")]["disposition"];
-                    if d["include"].is_array() {
+                    if d["include"].as_array().is_some_and(|ids| affected(ids)) {
+                        "withheld_dispute"
+                    } else if d["include"].is_array() {
                         "include"
                     } else {
                         d.as_str().context("missing piece decision")?
@@ -88,9 +112,22 @@ impl Options {
                 };
                 let hit = json!({"source_piece":id(),"path":unit.path,"unit":unit.id,"span":s,"disposition":disposition});
                 if self.source_piece.is_some() {
-                    return Ok(
-                        json!({"evidence_revision":revision,"source_revision":source.revision,"citation":hit,"quote":quote,"kind":"source_text"}),
-                    );
+                    let mut result = json!({"evidence_revision":revision,"source_revision":source.revision,"citation":hit,"quote":quote,"kind":"source_text"});
+                    if disposition == "withheld_dispute" {
+                        result["reasons"] = if a["method"] == readings::WITHHELD {
+                            json!(
+                                a["withheld_dispute"]
+                                    .as_object()
+                                    .context("missing conflicts")?
+                                    .values()
+                                    .filter_map(Value::as_str)
+                                    .collect::<BTreeSet<_>>()
+                            )
+                        } else {
+                            json!(["dependency"])
+                        };
+                    }
+                    return Ok(result);
                 }
                 hits.push(hit);
             }

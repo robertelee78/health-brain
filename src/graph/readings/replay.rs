@@ -101,6 +101,31 @@ fn project(w: Window, dir: &Path) -> Result<(Proof, Entries)> {
 }
 
 #[cfg(test)]
+pub(in crate::graph) fn first_readings(
+    source: &Source,
+    ledger: &Path,
+    index: usize,
+    answers: [&Value; 2],
+) -> Result<()> {
+    let units = source.units()?;
+    let deps = Dependencies::load(ledger, &units)?;
+    let w = Window::bound(source, &units, index, &deps)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = ledger.join(digest(units[index].id.as_bytes()));
+    fs::create_dir(&dir)?;
+    for ((provider, model, base), answer) in MODELS.into_iter().zip(answers) {
+        let binding = &pair.bindings[base];
+        let message = transport::synthetic(provider, model, &answer.to_string())?;
+        store(&dir.join(format!("{base}.started")), binding)?;
+        store(
+            &dir.join(format!("{base}.json")),
+            &json!({"binding":binding,"message":message}),
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 pub(in crate::graph) fn fixture(
     source: &Source,
     dir: &Path,

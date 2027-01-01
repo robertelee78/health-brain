@@ -31,7 +31,7 @@ pub(super) fn mount(source: &Source, snapshot: Snapshot) -> Result<Ledger> {
     let mut notices = vec![];
     for proof in manifest.reviews.values() {
         let audit = &proof.audit;
-        if audit["method"] == super::audit::METHOD {
+        if audit["method"] == super::audit::METHOD || audit["method"] == readings::WITHHELD {
             continue;
         }
         ensure!(

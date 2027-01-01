@@ -167,6 +167,112 @@ fn coverage_separates_residual_proposals_from_reviewed_claims_and_abstentions() 
 }
 
 #[test]
+fn conflict_is_searchable_without_a_claim_and_never_replaces_a_missing_reading() -> Result<()> {
+    let s = source()?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter',key))",
+        [],
+    )?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let empty = json!({"reason":"no_relevant_assertion","none":true,"claims":[],"flags":[],"changes":[],"patterns":[]});
+    let mut req = args(root);
+    req.unit.clear();
+    req.edition = true;
+    readings::source_fixture(&s, root, 0, &sequence())?;
+    readings::first_readings(&s, root, 1, [&outcome(), &empty])?;
+    let snap = rebuild(&s, &req)?;
+    let summary = coverage::report(&s, &snap, true)?;
+    assert_eq!(
+        summary["articles"][1]["summary"]["relations"]["outcome"]["withheld_dispute"]["assertion_vs_none"],
+        1
+    );
+    assert_eq!(summary["articles"][1]["summary"]["empty_pieces"], 0);
+    assert_eq!(snap.manifest.records.len(), 3);
+    assert!(!snap.manifest.index.contains_key("to_result"));
+    assert!(!snap.manifest.index["from_condition"].contains_key("b"));
+    let query = discovery::Options {
+        source_search: Some("results in".into()),
+        ..Default::default()
+    };
+    let found = query.run(&s, &snap)?;
+    let hit = &found["matches"][0];
+    assert_eq!(hit["disposition"], "withheld_dispute");
+    assert!(hit.get("quote").is_none());
+    let open = discovery::Options {
+        source_piece: Some(hit["source_piece"].as_str().unwrap().into()),
+        ..Default::default()
+    };
+    let expanded = open.run(&s, &snap)?;
+    assert_eq!(expanded["quote"], "A results in B.");
+    assert_eq!(expanded["reasons"], json!(["assertion_vs_none"]));
+    let hints = br#"{"id":"b","modern":["unprinted alias"],"ask":[],"gist":"do not reveal"}"#;
+    fs::write(root.join("hints.jsonl"), hints)?;
+    let inventory = json!({"revision":"source","inputs":{"hints":{"path":"hints.jsonl","bytes":hints.len(),"sha256":digest(hints)}},"hint_lines":{"b":1}});
+    s.db.execute(
+        "INSERT INTO evidence VALUES('edition','inventory',?)",
+        [inventory.to_string()],
+    )?;
+    s.db.execute_batch("CREATE TABLE node(id,unit); INSERT INTO node VALUES(1,'a'),(2,'b'); CREATE TABLE alias(passage,id); INSERT INTO alias VALUES('a',1),('b',2);")?;
+    let by_alias = discovery::Options {
+        hint_root: Some(root.into()),
+        source_search: Some("UNPRINTED ALIAS".into()),
+        ..Default::default()
+    };
+    assert_eq!(by_alias.run(&s, &snap)?, found);
+    fs::write(root.join("hints.jsonl"), b"corrupt")?;
+    assert!(by_alias.run(&s, &snap).is_err());
+    assert!(
+        projection::mount(&s, snap)?
+            .claims
+            .values()
+            .all(|c| c.relation == registry::Relation::Sign)
+    );
+    let unit = root.join(digest(b"b"));
+    fs::rename(unit.join("glm.json"), unit.join("glm.saved"))?;
+    assert!(rebuild(&s, &req).is_err());
+    fs::write(unit.join("glm.json"), b"{}")?;
+    assert!(rebuild(&s, &req).is_err());
+    Ok(())
+}
+
+#[test]
+fn qualifier_dispute_spans_pages_but_not_an_unrelated_article() -> Result<()> {
+    let s = source()?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter',key))",
+        [],
+    )?;
+    s.db.execute("UPDATE page SET body='A usually' WHERE scan=2", [])?;
+    s.db.execute("INSERT INTO page VALUES(3,'results in B.')", [])?;
+    let pieces = json!([{"passage":"b","segment":1,"span":{"scan":2,"start":0,"end":9}},{"passage":"b","segment":2,"span":{"scan":3,"start":0,"end":13}}]);
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces',json(?)) WHERE key='b'",
+        [pieces.to_string()],
+    )?;
+    let mut qualified = outcome();
+    qualified["claims"][0]["qualifiers"] = json!([{"kind":"frequency","value":"usual","target":"relation","evidence":cite("usually",1)}]);
+    let root = tempfile::tempdir()?;
+    readings::source_fixture(&s, root.path(), 0, &sequence())?;
+    readings::first_readings(&s, root.path(), 1, [&qualified, &outcome()])?;
+    let mut req = args(root.path());
+    req.unit.clear();
+    req.edition = true;
+    let snap = rebuild(&s, &req)?;
+    assert_eq!(snap.manifest.records.len(), 3);
+    assert_eq!(
+        coverage::report(&s, &snap, true)?["articles"][1]["summary"]["relations"]["outcome"]["withheld_dispute"]
+            ["qualifier"],
+        2
+    );
+    assert_eq!(snap.evidence_revision, rebuild(&s, &req)?.evidence_revision);
+    let unit = root.path().join(digest(b"b"));
+    fs::write(unit.join("glm.failed"), b"error")?;
+    assert!(rebuild(&s, &req).is_err());
+    Ok(())
+}
+
+#[test]
 fn reviewed_empty_text_is_discoverable_but_never_an_assertion() -> Result<()> {
     let s = source()?;
     for (scan, word) in [(1, "Édition I."), (2, "Édition II.")] {
@@ -386,6 +492,7 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
         dependencies: Dependencies::default(),
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
+        withheld_dependents: BTreeSet::new(),
         index: BTreeMap::new(),
     };
     for (i, id, answer) in [(0, "a", sequence()), (1, "b", outcome())] {
@@ -421,6 +528,7 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
         dependencies: Dependencies::default(),
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
+        withheld_dependents: BTreeSet::new(),
         index: BTreeMap::new(),
     };
     current.insert("b", stable, entries)?;

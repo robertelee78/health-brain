@@ -274,8 +274,7 @@ fn reconcile<'a>(
     })
 }
 
-pub(crate) fn run(args: Args) -> Result<()> {
-    let source = Source::open(&args.file)?;
+fn inputs(source: &Source, root: &std::path::Path) -> Result<(Inventory, Vec<u8>)> {
     let record: String = source.db.query_row(
         "SELECT record FROM evidence WHERE kind='edition' AND key='inventory'",
         [],
@@ -285,7 +284,25 @@ pub(crate) fn run(args: Args) -> Result<()> {
     let bytes = inventory
         .inputs
         .hints
-        .read_verified(&args.root.canonicalize()?)?;
+        .read_verified(&root.canonicalize()?)?;
+    Ok((inventory, bytes))
+}
+
+// Return only passage handles. The original hints are discovery inputs,
+// never text to display as evidence for a withheld relationship.
+pub(super) fn matching_passages(
+    source: &Source,
+    root: &std::path::Path,
+    term: &str,
+) -> Result<std::collections::BTreeSet<String>> {
+    let (inventory, bytes) = inputs(source, root)?;
+    let ledger = reconcile(source, inventory, &bytes, &[], Some(term))?;
+    Ok(ledger.sets.into_iter().map(|s| s.passage).collect())
+}
+
+pub(crate) fn run(args: Args) -> Result<()> {
+    let source = Source::open(&args.file)?;
+    let (inventory, bytes) = inputs(&source, &args.root)?;
     let reviews: Vec<Review> = match args.reviews {
         Some(path) => serde_json::from_slice(&fs::read(path)?)?,
         None => Vec::new(),

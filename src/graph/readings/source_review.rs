@@ -553,11 +553,72 @@ fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
     })
 }
 
+pub(in crate::graph) const WITHHELD: &str = "withheld_dispute:1";
+
+// No draft or independent verdict is replaced. Mixed units still require
+// independent support for every admitted claim and disposition of other text.
+pub(in crate::graph) fn exclusion(
+    source: &Source,
+    units: &[Unit],
+    i: usize,
+    ledger: &Path,
+    deps: &Dependencies,
+) -> Result<Proof> {
+    let unit = &units[i];
+    let dir = ledger.join(digest(unit.id.as_bytes()));
+    ensure!(
+        unit.scoped
+            && !present(&dir)?
+            && MODELS
+                .iter()
+                .all(|m| dir.join(format!("{}.json", m.2)).is_file()),
+        "missing independent source review"
+    );
+    let w = Window::bound(source, units, i, deps)?;
+    let pair = Pair::new(&w, None)?;
+    let p = inventory(&pair, &w, &dir)?;
+    let excluded = p.original.exclusions();
+    ensure!(
+        !excluded.is_empty()
+            && p.gaps.is_empty()
+            && p.original.verified.is_empty()
+            && excluded.len() == p.original.disputed.len(),
+        "missing independent source review for remaining work"
+    );
+    let mut evidence = vec![];
+    for values in p.original.disputed.values() {
+        crate::graph::cards::collect(values, &mut evidence)?;
+    }
+    citations(&w, &evidence)?;
+    ensure!(
+        p.pieces
+            .iter()
+            .all(|piece| evidence.iter().any(|e| cites(piece, e))),
+        "missing independent source review for uncovered piece"
+    );
+    let scope: BTreeSet<_> = evidence.iter().map(|e| &e.unit).collect();
+    let audit = json!({"method":WITHHELD,"status":"complete","binding":p.binding,
+        "original":p.original,"withheld_dispute":excluded,"scope":scope,"coverage":p.pieces});
+    Ok(Proof {
+        contract: registry::pin().into(),
+        bindings: serde_json::to_value(pair.bindings)?,
+        audit,
+        dependencies: w.dependencies,
+        relations: p.original.relations,
+    })
+}
+
 pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let review = review_path(pair, w, dir)?;
     let p = &review.plan;
     let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    if !present(dir)? {
+        let excluded = p.original.exclusions();
+        if !excluded.is_empty() {
+            output["exclusion_candidates"] = json!(excluded);
+        }
+    }
     let anchors = anchors::candidates(w, p)?;
     if !anchors.is_empty() {
         output["anchor_candidates"] = json!(anchors);

@@ -9,6 +9,8 @@ struct Counts {
     model_verified: usize,
     rejected: usize,
     source_indeterminate: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    withheld_dispute: BTreeMap<String, usize>,
 }
 #[derive(Default, Serialize)]
 struct Article<'a> {
@@ -25,6 +27,9 @@ struct Article<'a> {
 }
 
 fn candidate<'a>(audit: &'a Value, key: &str) -> Option<&'a str> {
+    if key.starts_with("pattern:") {
+        return Some("pattern");
+    }
     if let Some(row) = key.strip_prefix("extraction:claims:") {
         return audit["extraction"]["reading"]["claims"][row.parse::<usize>().ok()?]["edge"]["relation"].as_str();
     }
@@ -50,6 +55,7 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
     let units = source.units()?;
     let mut articles = BTreeMap::<&[String], Article>::new();
     let mut seen = BTreeSet::new();
+    let mut dependents = BTreeSet::new();
     for u in &units {
         let Some(proof) = manifest.reviews.get(&u.id) else {
             ensure!(!edition, "missing source unit {}", u.id);
@@ -59,16 +65,58 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         article.units += 1;
         article.pieces += u.pieces.len();
         let audit = &proof.audit;
+        if audit["method"] == readings::WITHHELD {
+            article.no_claim_units += 1;
+            for (id, kind) in audit["withheld_dispute"]
+                .as_object()
+                .context("missing exclusion evidence")?
+            {
+                let label = candidate(audit, id).context("missing excluded relation")?;
+                let counts = article.relations.entry(label).or_default();
+                *counts
+                    .withheld_dispute
+                    .entry(kind.as_str().context("missing conflict reason")?.into())
+                    .or_default() += 1;
+            }
+            for reader in audit["original"]["readings"]
+                .as_array()
+                .context("missing original readings")?
+            {
+                *article.attempts.entry("completed").or_default() += 1;
+                if let Some(reason) = reader["reason"].as_str().filter(|r| *r != "claims") {
+                    *article.abstentions.entry(reason).or_default() += 1;
+                }
+            }
+            continue;
+        }
         if audit["method"] == super::audit::METHOD {
             let entries = audit["verified"]
                 .as_object()
                 .context("missing rule evidence")?;
-            if entries.is_empty() {
+            if entries
+                .keys()
+                .all(|id| manifest.withheld_dependents.contains(id))
+            {
                 article.no_claim_units += 1;
-                article.empty_pieces += u.pieces.len();
+                if entries.is_empty() {
+                    article.empty_pieces += u.pieces.len();
+                }
             }
             for (id, claim) in entries {
-                if seen.insert(id) {
+                if manifest.withheld_dependents.contains(id) {
+                    if dependents.insert(id) {
+                        let label = claim["relation"]
+                            .as_str()
+                            .context("missing rule relation")?;
+                        *article
+                            .relations
+                            .entry(label)
+                            .or_default()
+                            .withheld_dispute
+                            .entry("dependency".into())
+                            .or_default() += 1;
+                    }
+                } else if seen.insert(id) {
                     let label = claim["relation"]
                         .as_str()
                         .context("missing verified relation")?;
@@ -121,10 +169,26 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         }]
         .as_object()
         .context("missing source findings")?;
-        if !entries.keys().any(|k| k.starts_with("claim:")) {
+        if !entries
+            .keys()
+            .any(|k| k.starts_with("claim:") && !manifest.withheld_dependents.contains(k))
+        {
             article.no_claim_units += 1;
         }
         for (id, claim) in entries {
+            if manifest.withheld_dependents.contains(id) {
+                if dependents.insert(id) {
+                    let label = claim["relation"].as_str().unwrap_or("pattern");
+                    *article
+                        .relations
+                        .entry(label)
+                        .or_default()
+                        .withheld_dispute
+                        .entry("dependency".into())
+                        .or_default() += 1;
+                }
+                continue;
+            }
             if !seen.insert(id) {
                 continue;
             }
@@ -163,7 +227,8 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         }
     }
     ensure!(
-        seen.len() == manifest.records.len(),
+        seen.len() == manifest.records.len()
+            && dependents.len() == manifest.withheld_dependents.len(),
         "unreconciled graph records"
     );
     let rows: Vec<_> = articles

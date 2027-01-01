@@ -18,6 +18,7 @@ use std::{
 
 mod audit;
 mod dependencies;
+mod withholding;
 pub(super) use dependencies::Dependencies;
 #[cfg(test)]
 mod tests;
@@ -152,6 +153,8 @@ struct Manifest {
     dependencies: Dependencies,
     reviews: BTreeMap<String, Proof>,
     records: BTreeMap<String, Record>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    withheld_dependents: BTreeSet<String>,
     // Registry endpoint role -> cited unit -> ordered record IDs.
     index: Index,
 }
@@ -328,6 +331,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
         dependencies: Dependencies::load(&args.ledger, &units)?,
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
+        withheld_dependents: BTreeSet::new(),
         index: BTreeMap::new(),
     };
     let mut rules = audit::approved(source, &units, &manifest.dependencies, args)?;
@@ -340,8 +344,27 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
             manifest.insert(&u.id, proof, entries)?;
             continue;
         }
-        if (args.edition || args.coverage) && !readings::has_source_review(&args.ledger, &u.id)? {
-            errors.insert(&u.id, "missing independent source review".to_owned());
+        let old_method = previous
+            .as_ref()
+            .map(|old| &old.reviews[&u.id].audit["method"]);
+        let require_source = args.edition
+            || args.coverage
+            || args.discovery.requested()
+            || args.actions.requested()
+            || old_method.is_some_and(|m| {
+                m == readings::WITHHELD || m == readings::SOURCE_METHOD || m == audit::METHOD
+            });
+        if require_source && !readings::has_source_review(&args.ledger, &u.id)? {
+            if old_method.is_some_and(|m| m == readings::SOURCE_METHOD || m == audit::METHOD) {
+                errors.insert(&u.id, "missing independent source review".to_owned());
+                continue;
+            }
+            match readings::exclusion(source, &units, i, &args.ledger, &manifest.dependencies) {
+                Ok(proof) => manifest.insert(&u.id, proof, BTreeMap::new())?,
+                Err(e) => {
+                    errors.insert(&u.id, format!("{e:#}"));
+                }
+            }
             continue;
         }
         let prior = if let Some(old) = &previous {
@@ -388,6 +411,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
             }
         }
     }
+    withholding::apply(&mut manifest, &units)?;
     for (id, record) in &manifest.records {
         for key in &record.requires {
             ensure!(

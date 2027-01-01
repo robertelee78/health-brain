@@ -24,12 +24,12 @@ mod partial;
 mod replay;
 mod source_review;
 #[cfg(test)]
-pub(super) use replay::fixture;
+pub(super) use replay::{first_readings, fixture};
 pub(super) use replay::{policy, replay};
-pub(super) use source_review::METHOD as SOURCE_METHOD;
 pub(crate) use source_review::screen;
 #[cfg(test)]
 pub(super) use source_review::tests::source_fixture;
+pub(super) use source_review::{METHOD as SOURCE_METHOD, WITHHELD, exclusion};
 const REGISTRY: u32 = 3;
 pub(super) const MODELS: [(&str, &str, &str); 2] = [
     ("openai-codex", "gpt-5.6-sol", "gpt"),
