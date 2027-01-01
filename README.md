@@ -545,6 +545,13 @@ graph records. `unclassified`
 means a decision without a validated relationship label. Coverage alone
 does not establish that independently required answers were retrieved.
 
+To find the book's own wording, including reviewed pieces with no claims,
+use `freeze` with the same scope, `--expect REVISION --source-search TERM`.
+Matches are literal and case-insensitive; they are citations, not asserted
+answers. Follow `next_offset` with `--offset` (`--limit` accepts 1–100).
+Replace the search with `--source-piece ID` for the original quotation.
+A citation cannot be opened against a different evidence revision.
+
 ```sh
 health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_A --unit UNIT_B > snapshot.json
 health-brain freeze 1892-book.sqlite --ledger DIRECTORY --unit UNIT_B --unit UNIT_A --expect REVISION

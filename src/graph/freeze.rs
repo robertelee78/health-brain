@@ -49,6 +49,8 @@ pub(crate) struct Args {
     expect: Option<String>,
     #[command(flatten)]
     actions: super::identity::Actions,
+    #[command(flatten)]
+    discovery: discovery::Options,
 }
 
 fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -408,6 +410,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
 }
 
 mod coverage;
+mod discovery;
 mod projection;
 
 pub(crate) fn run(args: Args) -> Result<()> {
@@ -422,6 +425,8 @@ pub(crate) fn run(args: Args) -> Result<()> {
     let snapshot = rebuild(&source, &args)?;
     if args.coverage {
         crate::emit(&coverage::report(&source, &snapshot, args.edition)?)
+    } else if args.discovery.requested() {
+        crate::emit(&args.discovery.run(&source, &snapshot)?)
     } else if args.actions.requested() {
         projection::mount(&source, snapshot)?.run(source, args.actions)
     } else {
