@@ -440,6 +440,9 @@ as `provider/model` and list **all** contributing model identities,
 including the author, in `contributors`. The reviewer must come from a
 different base family. The review sees the complete article, source spans,
 proposals and dispositions, not the editor's rationale or benchmark answers.
+Rust supplies each citation under its role in the record, such as
+`/subject/0` or `/qualifiers/0/evidence/0`. Reviewers must verify each
+occurrence separately. An omitted, extra, or rejected role blocks approval.
 A started check cannot be retried. Replay without `--verify-source`.
 Missing findings, conflicting identities or reported omissions block
 closure. Send substantive disputes and the audit sample to the owner.
