@@ -27,6 +27,7 @@ mod source_review;
 pub(super) use replay::fixture;
 pub(super) use replay::{policy, replay};
 pub(super) use source_review::METHOD as SOURCE_METHOD;
+pub(crate) use source_review::screen;
 #[cfg(test)]
 pub(super) use source_review::tests::source_fixture;
 const REGISTRY: u32 = 3;

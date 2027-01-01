@@ -5,6 +5,8 @@ use super::super::{freeze::Proof, unique::Unique};
 use super::*;
 
 mod causes;
+mod screen;
+pub(crate) use screen::screen;
 mod independent;
 pub(super) use independent::capture;
 mod temporal;
