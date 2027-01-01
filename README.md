@@ -531,7 +531,10 @@ ledger with **all source units**, not just those with review directories.
 Missing or stale reviews fail the command. With `--unit` instead of
 `--edition`, the same report describes only the requested scope.
 Counts separate independently adjudicated records from rejected candidates,
-source uncertainty, empty pieces and reader abstentions. `unclassified`
+source uncertainty, empty pieces and reader abstentions. Residual attempts
+and their initial support blockers are reported separately from final
+dispositions. Rejections count under the proposed relation, not as verified
+graph records. `unclassified`
 means a decision without a validated relationship label. Coverage alone
 does not establish that independently required answers were retrieved.
 
