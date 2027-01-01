@@ -15,6 +15,7 @@ use std::{
 };
 
 mod disposition;
+pub(in crate::graph) use disposition::disputed_spans;
 mod routing;
 pub(crate) use disposition::adjudicate;
 use disposition::{Audit, Reason, Report, compare};

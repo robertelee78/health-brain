@@ -3,6 +3,7 @@ use crate::graph::{cards, unique::Unique};
 mod editorial;
 mod withheld;
 pub(crate) use editorial::adjudicate;
+pub(in crate::graph) use withheld::disputed_spans;
 
 #[cfg(test)]
 mod tests;

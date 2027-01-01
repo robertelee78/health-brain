@@ -368,6 +368,36 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
         .run(&s, &snap)?["matches"][0]["disposition"],
         "withheld_dispute"
     );
+    // A common heading and its inherited-scope citation locate both claims.
+    // Neither transfers the disagreement about Z to B's outcome.
+    let heading = snap
+        .manifest
+        .records
+        .values()
+        .find(|r| r.value["relation"] == "outcome")
+        .unwrap()
+        .value["subject"]
+        .clone();
+    for pair in snap.manifest.reviews.get_mut("a").unwrap().audit["original"]["disputed"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        for c in pair
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .filter(|v| !v.is_null())
+        {
+            c["subject"] = heading.clone();
+            c["qualifiers"].as_array_mut().unwrap().push(
+                json!({"detail":{"kind":"inherited_scope"},"target":"subject","evidence":heading}),
+            );
+        }
+    }
+    withholding::apply(&mut snap.manifest, &s.units()?)?;
+    assert!(snap.manifest.index.contains_key("to_result"));
+    assert!(snap.manifest.withheld_dependents.is_empty());
     // Exercise projection separately from reader validation: a continuation
     // overlaps B's predicate, but must not erase the reviewed neighbor in A.
     let m = &mut snap.manifest;
@@ -376,7 +406,7 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
         .as_array_mut()
         .unwrap();
     let reading = pair.iter_mut().find(|c| !c.is_null()).unwrap();
-    reading["qualifiers"] = json!([{"evidence":[{"unit":"b","revision":"source","quote":"results","span":{"scan":2,"start":2,"end":9}}]}]);
+    reading["qualifiers"].as_array_mut().unwrap().push(json!({"detail":{"kind":"timing"},"target":"claim","evidence":[{"unit":"b","revision":"source","quote":"results","span":{"scan":2,"start":2,"end":9}}]}));
     withholding::apply(m, &s.units()?)?;
     assert!(m.records.contains_key(id));
     assert!(!m.index.contains_key("to_result"));

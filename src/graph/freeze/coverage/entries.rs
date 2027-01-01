@@ -164,6 +164,7 @@ fn bind<'a>(
     unit: &Unit,
     audit: &'a Value,
     admitted: impl Fn(&str) -> bool,
+    withheld: &BTreeSet<String>,
 ) -> Result<()> {
     let mut spans = Vec::new();
     let mut visit = |value: &Value, mark: &mut dyn FnMut(&mut Entry<'a>, Slice)| -> Result<()> {
@@ -193,7 +194,9 @@ fn bind<'a>(
     ] {
         if let Some(records) = audit[field].as_object() {
             for (id, value) in records {
-                if admitted(id) {
+                if withheld.contains(id) {
+                    visit(value, &mut |row, _| row.withheld = Some(id))?;
+                } else if admitted(id) {
                     visit(value, &mut |row, _| row.record = Some(id))?;
                 }
             }
@@ -241,9 +244,13 @@ pub(super) fn account<'a>(
         return Ok(Vec::new());
     }
     let mut rows = inventory(unit, &source.evidence(&unit.id)?)?;
-    bind(&mut rows, unit, audit, |id| {
-        manifest.records.contains_key(id)
-    })?;
+    bind(
+        &mut rows,
+        unit,
+        audit,
+        |id| manifest.records.contains_key(id),
+        &manifest.withheld_dependents,
+    )?;
     Ok(rows)
 }
 
@@ -306,15 +313,31 @@ mod tests {
         });
         {
             let mut rows = inventory(&u, std::slice::from_ref(&p))?;
-            bind(&mut rows, &u, &audit, |id| id != "claim:removed")?;
+            let withheld = BTreeSet::from(["claim:removed".to_string()]);
+            bind(&mut rows, &u, &audit, |id| id != "claim:removed", &withheld)?;
             assert_eq!(rows[0].record, Some("claim:a"));
-            assert!(rows[1].unresolved());
+            assert_eq!(rows[1].withheld, Some("claim:removed"));
             assert_eq!(rows[2].withheld, Some("claim:b"));
+            let mut rows = inventory(&u, std::slice::from_ref(&p))?;
+            bind(
+                &mut rows,
+                &u,
+                &audit,
+                |id| id != "claim:removed",
+                &BTreeSet::new(),
+            )?;
+            assert!(rows[1].unresolved());
         }
         audit["decisions"]["entry:0:14:17"] =
             json!({"disposition":"source_indeterminate","evidence":[cite(14, "A 1")]});
         let mut rows = inventory(&u, std::slice::from_ref(&p))?;
-        bind(&mut rows, &u, &audit, |id| id != "claim:removed")?;
+        bind(
+            &mut rows,
+            &u,
+            &audit,
+            |id| id != "claim:removed",
+            &BTreeSet::new(),
+        )?;
         let mut totals = Summary::default();
         for row in rows {
             totals.add(&u, row);
@@ -330,7 +353,7 @@ mod tests {
         assert_eq!(totals.citations[2].passage, "column-passage");
         assert_eq!(totals.citations[2].reference, Some("claim:b"));
         let mut rows = inventory(&u, &[p])?;
-        assert!(bind(&mut rows, &u, &audit, |_| true).is_err());
+        assert!(bind(&mut rows, &u, &audit, |_| true, &BTreeSet::new()).is_err());
         Ok(())
     }
 }

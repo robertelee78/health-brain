@@ -14,7 +14,8 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
     let mut broad = BTreeSet::new();
     // Index by cited unit, not the unit owning the two readings. A governing
     // restriction may be printed in another unit, even on a different scan.
-    let mut conflicts = BTreeMap::<String, Vec<(&String, Slice, &str)>>::new();
+    let mut notices = BTreeMap::<String, Vec<(Slice, &str)>>::new();
+    let mut conflicts = BTreeMap::<String, Vec<(&String, Slice)>>::new();
     for u in units {
         let Some(proof) = m.reviews.get(&u.id) else {
             continue;
@@ -23,20 +24,21 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
             continue;
         };
         candidates.extend(ids.keys());
+        let disputed = &proof.audit["original"]["disputed"];
         for (id, reason) in ids {
             let reason = reason.as_str().context("missing conflict reason")?;
             let mut cited = Vec::new();
-            cards::collect(&proof.audit["original"]["disputed"][id], &mut cited)?;
+            cards::collect(&disputed[id], &mut cited)?;
             for e in cited {
                 ensure!(
                     m.reviews.contains_key(&e.unit),
                     "unreviewed conflict scope: {}",
                     e.unit
                 );
-                conflicts
-                    .entry(e.unit)
-                    .or_default()
-                    .push((&u.id, e.span, reason));
+                notices.entry(e.unit).or_default().push((e.span, reason));
+            }
+            for e in readings::disputed_spans(&disputed[id], disputed, reason)? {
+                conflicts.entry(e.unit).or_default().push((&u.id, e.span));
             }
         }
         if proof.audit["method"] != readings::WITHHELD {
@@ -44,19 +46,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
             // and exact conflict scope. Never erase the whole reviewed unit.
             continue;
         }
-        for id in proof.audit["scope"]
-            .as_array()
-            .context("missing conflict scope")?
-        {
-            let unit = id.as_str().context("missing conflict unit")?;
-            ensure!(
-                m.reviews.contains_key(unit),
-                "unreviewed conflict scope: {unit}"
-            );
-            scope.insert(unit);
-        }
         dependencies.extend(proof.dependencies.keys());
-        let disputed = &proof.audit["original"]["disputed"];
         let mut spans = Vec::new();
         cards::collect(disputed, &mut spans)?;
         if cards::priority(disputed, &spans) {
@@ -67,10 +57,10 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         return Ok(());
     }
     for u in units {
-        if let Some(spans) = conflicts.get(&u.id) {
+        if let Some(spans) = notices.get(&u.id) {
             let notices = m.disputed_pieces.entry(u.id.clone()).or_default();
             for (i, piece) in u.pieces.iter().enumerate() {
-                for &(_, span, reason) in spans {
+                for &(span, reason) in spans {
                     if overlaps(piece.span, span) {
                         notices.entry(i).or_default().insert(reason.into());
                     }
@@ -83,7 +73,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                 "missing governing article unit {}",
                 u.id
             );
-            scope.insert(&u.id);
+            scope.insert(u.id.as_str());
         }
     }
     let mut dependents = BTreeMap::<&String, Vec<&String>>::new();
@@ -103,7 +93,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
             || evidence.iter().any(|e| scope.contains(e.unit.as_str()))
             || evidence.iter().any(|e| {
                 conflicts.get(&e.unit).is_some_and(|spans| {
-                    spans.iter().any(|&(owner, span, _)| {
+                    spans.iter().any(|&(owner, span)| {
                         // Same-review neighbors already passed the predicate and
                         // qualification checks. Other reviews cannot inherit them.
                         !r.proofs.contains_key(owner) && overlaps(e.span, span)

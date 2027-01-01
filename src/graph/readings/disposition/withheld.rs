@@ -86,6 +86,57 @@ fn mismatch(a: &Value, b: &Value) -> Option<Mismatch> {
     None
 }
 
+// A shared heading locates a dispute but does not carry it to every claim
+// in the article. Use the same unique pairing already required by exclusions.
+pub(in crate::graph) fn disputed_spans(
+    pair: &Value,
+    disputed: &Value,
+    reason: &str,
+) -> Result<Vec<Evidence>> {
+    let mut spans = Vec::new();
+    for (side, claim) in pair
+        .as_array()
+        .context("missing reader pair")?
+        .iter()
+        .enumerate()
+    {
+        if claim.is_null() {
+            continue;
+        }
+        if !claim["relation"].is_string() {
+            cards::collect(claim, &mut spans)?;
+            continue;
+        }
+        let other = if reason == "assertion_vs_none" {
+            None
+        } else {
+            disputed
+                .as_object()
+                .context("missing disputes")?
+                .values()
+                .map(|p| &p[1 - side])
+                .find(|c| mismatch(claim, c).is_some())
+        };
+        if other.is_some_and(|c| c["subject"] != claim["subject"]) {
+            cards::collect(&claim["subject"], &mut spans)?;
+        }
+        cards::collect(&claim["predicate"], &mut spans)?;
+        cards::collect(&claim["object"], &mut spans)?;
+        for q in claim["qualifiers"]
+            .as_array()
+            .context("missing qualifiers")?
+        {
+            if q["detail"]["kind"] != "inherited_scope"
+                || other
+                    .is_some_and(|c| !c["qualifiers"].as_array().is_some_and(|qs| qs.contains(q)))
+            {
+                cards::collect(q, &mut spans)?;
+            }
+        }
+    }
+    Ok(spans)
+}
+
 impl Comparison {
     // Called only on the initial, current-contract pair from inventory().
     // Its validated bindings and receipt digests are retained in the proof.
