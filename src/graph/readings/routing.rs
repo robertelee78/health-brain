@@ -86,7 +86,7 @@ fn compile(branch: Branch, selectors: Value) -> Value {
         .filter(|d| branch.includes(d.relation))
         .collect();
     let schema = json!({"anyOf":[positive,negative]});
-    json!({"registry":registry::pin(),"branch":branch,"definitions":definitions,"schema":schema,
+    json!({"registry":registry::pin(),"branch":branch,"definitions":definitions,"ranking":registry::RANK_RULE,"schema":schema,
         "scope":if branch==Branch::All {"all_registered_labels"}else{"branch_only"},
         "next":if branch==Branch::All {None}else{Some(Branch::All)}})
 }
@@ -153,6 +153,15 @@ mod tests {
         let w = Window::new(&s, &units, 0)?;
         let g = request(&w, "observation")?;
         assert!(conforms(&answer, &g["schema"]));
+        let mut ranked = answer.clone();
+        ranked["claims"][0]["qualifiers"] = json!([{
+            "kind":"modality","value":"uncertain","target":"degree",
+            "evidence":ranked["claims"][0]["predicate"]
+        }]);
+        assert!(conforms(&ranked, &g["schema"]));
+        ranked["claims"][0]["qualifiers"][0]["kind"] = json!("frequency");
+        ranked["claims"][0]["qualifiers"][0]["value"] = json!("usual");
+        assert!(!conforms(&ranked, &g["schema"]));
         let mut other = answer;
         other["claims"][0]["predicate"][0]["where"] = json!("previous");
         assert!(!conforms(&other, &g["schema"]));

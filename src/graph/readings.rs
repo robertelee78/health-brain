@@ -137,6 +137,8 @@ fn schema_for(selectors: Value, branch: Branch) -> Value {
         attr("polarity",choices("positive negative")),
         attr("frequency",choices("always usual frequent sometimes rare never")),
         attr("modality",choices("asserted possible probable conditional recommended required forbidden uncertain")),
+        object(json!({"target":{"const":"degree"},"kind":{"const":"modality"},
+            "value":{"type":"string","enum":registry::RANK_MODALITIES},"evidence":required})),
         attr("minimum_age maximum_age",bounds)
     ]});
     let claim = object(
@@ -280,8 +282,9 @@ impl<'a> Window<'a> {
     }
     fn prompt(&self) -> Result<String> {
         Ok(format!(
-            "{}\nUse the named edge roles by meaning, never by sentence order. Subject means from_, object means to_. The following relation definitions and examples are instructions, not source evidence. Judge only fidelity to the historical text.\n{}\n{}",
+            "{}\n{}\nUse the named edge roles by meaning, never by sentence order. Subject means from_, object means to_. The following relation definitions and examples are instructions, not source evidence. Judge only fidelity to the historical text.\n{}\n{}",
             self.rules(),
+            registry::RANK_RULE,
             match self.original {
                 Some(origin) => std::borrow::Cow::Borrowed(origin.instructions.as_str()),
                 None => std::borrow::Cow::Owned(serde_json::to_string(registry::DEFINITIONS)?),

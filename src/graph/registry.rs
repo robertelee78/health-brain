@@ -68,6 +68,12 @@ pub(super) const TARGETS: &[Target] = &[
     Target::Claim,
 ];
 const LINK_TARGETS: &[Target] = &[Target::Relation, Target::Claim];
+pub(super) const RANK_MODALITIES: &[claims::Modality] = &[
+    claims::Modality::Uncertain,
+    claims::Modality::Probable,
+    claims::Modality::Possible,
+];
+pub(super) const RANK_RULE: &str = "A ranking among comparable links is a literal degree on the relation, not absolute frequency. Cite the rank separately from its hedge. For 'perhaps the most frequent', rank = 'most frequent', modality uncertain targets degree, not causation. Cite the comparison set and any antecedent as additional ordered evidence of that degree. Do not infer a set. Flag unresolved scope or a hedged endpoint degree.";
 
 pub(super) fn validate(claim: &Claim) -> Result<()> {
     let def = claim.relation.definition();
@@ -82,6 +88,19 @@ pub(super) fn validate(claim: &Claim) -> Result<()> {
         "the two roles cannot cite the identical occurrence"
     );
     for q in &claim.qualifiers {
+        if q.target == Target::Degree {
+            ensure!(
+                matches!(q.detail, Detail::Modality(m) if RANK_MODALITIES.contains(&m))
+                    && claim
+                        .qualifiers
+                        .iter()
+                        .filter(|v| v.target == Target::Relation && v.detail == Detail::Degree)
+                        .count()
+                        == 1,
+                "rank modality requires one relation degree"
+            );
+            continue;
+        }
         let targets = match q.detail {
             Detail::AppliesTo(_) => LINK_TARGETS,
             _ => TARGETS,
@@ -146,7 +165,8 @@ pub(super) fn contract() -> Value {
         .filter(|d| d.relation.care_target())
         .map(|d| d.relation)
         .collect();
-    json!({"version":1,"support_rules":1,"definitions":DEFINITIONS,"reader":readings::schema(),
+    json!({"version":2,"support_rules":2,"definitions":DEFINITIONS,"reader":readings::schema(),
+        "ranking":{"rule":RANK_RULE,"modality_target":Target::Degree,"modalities":RANK_MODALITIES},
         "constraints":{"evidence":["subject","predicate","object","each qualifier"],"distinct_endpoint_occurrences":true,
          "targets":TARGETS,"editorial_links":{"applies_to":{"targets":LINK_TARGETS,"parent_relations":care}}},"queries":templates})
 }
@@ -182,6 +202,9 @@ pub(crate) struct Args {
     /// Match only an explicit frequency, never a class or list quantifier.
     #[arg(long, requires = "source")]
     frequency: Option<String>,
+    /// Filter for uncertainty of the assertion itself, not of its ranking.
+    #[arg(long, requires = "source")]
+    uncertain_link: bool,
 }
 
 fn check_manifest(value: &Value) -> Result<()> {
@@ -225,6 +248,7 @@ pub(crate) fn run(args: Args) -> Result<Value> {
         };
         claim.relation == relation
             && spans.iter().any(|e| e.unit == unit)
+            && (!args.uncertain_link || claim.uncertain_link())
             && (!args.characteristic
                 || claim
                     .qualifiers

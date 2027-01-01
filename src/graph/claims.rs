@@ -16,7 +16,7 @@ macro_rules! vocabulary {
         pub(super) enum $name { $($value),+ }
     };
 }
-vocabulary!(Target: Subject, Relation, Object, Claim);
+vocabulary!(Target: Subject, Relation, Object, Claim, Degree);
 vocabulary!(Polarity: Positive, Negative);
 vocabulary!(Frequency: Always, Usual, Frequent, Sometimes, Rare, Never);
 vocabulary!(Modality: Asserted, Possible, Probable, Conditional, Recommended, Required, Forbidden, Uncertain);
@@ -194,6 +194,13 @@ impl Bound {
 }
 
 impl Claim {
+    pub(super) fn uncertain_link(&self) -> bool {
+        self.qualifiers.iter().any(|q| {
+            matches!(q.target, Target::Claim | Target::Relation)
+                && q.detail == Detail::Modality(Modality::Uncertain)
+        })
+    }
+
     // A typed link to a particular assertion, not to every use of a shared ingredient.
     pub(super) fn check_targets(&self, claims: &BTreeMap<String, Claim>) -> Result<()> {
         for q in &self.qualifiers {

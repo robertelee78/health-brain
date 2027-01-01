@@ -405,10 +405,12 @@ page join. Each suggestion names the rejected row and citation path. Check
 the original role and context: the suggestion neither repairs the receipt
 nor approves a claim. Repeated wording is left for review.
 
-In source drafts, cite a frequency ranking as a literal `degree` on the
-relation. Keep “perhaps the most frequent” together: the book asserts a
-cause but hedges its rank. A rank alone gives no absolute rate. Use
-`frequency` for wording such as “frequently” instead.
+In registry v2, cite “most frequent” as a literal `degree` on the relation.
+Include the stated comparison set and any antecedent in its ordered evidence.
+Cite “perhaps” separately as `modality: uncertain` targeting `degree`.
+The book asserts a cause but hedges its rank. Neither `--uncertain-link`
+nor `--frequency frequent` should match on that ranking alone. Reopen
+affected evidence before publishing; never mix reader revisions.
 
 A `vocabulary_blocked` plan lists the original flag keys and exact citations.
 After a documented owner decision, keep `source-vocabulary.json` beside the
