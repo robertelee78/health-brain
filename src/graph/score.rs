@@ -307,7 +307,7 @@ pub(super) fn score(
         .collect();
     // Duplicated submissions are additional false positives, never a second
     // opportunity to match another reference or diagnose another omission.
-    let (confusions, directions, qualifiers) = diagnose(&refs, &preds, &missing, &extra);
+    let diagnostics = diagnose(&refs, &preds, &missing, &extra);
     extra.extend(duplicates.iter().map(String::as_str));
     extra.sort_unstable();
     for &id in &extra {
@@ -332,73 +332,105 @@ pub(super) fn score(
     Ok(
         json!({"revision": revision, "totals": totals.metrics(), "per_relation": per_relation,
         "matched_pairs": pairs, "missing_ids": missing, "extra_ids": extra,
-        "confusion_pairs": confusions, "wrong_direction": directions, "wrong_qualifier": qualifiers}),
+        "confusion_pairs": diagnostics.confusions, "wrong_direction": diagnostics.directions,
+        "wrong_qualifier": diagnostics.qualifiers, "alignment": diagnostics.alignment,
+        "duplicate_predictions":duplicates.len()}),
     )
 }
 
-// Pair residual errors only, preferring exact endpoint and predicate citations.
-// These comparisons never change TP/FP/FN or consume a missing ID.
-fn diagnose(
-    refs: &Claims,
-    preds: &Claims,
-    missing: &[&str],
-    extra: &[&str],
-) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+struct Diagnostics {
+    confusions: Vec<Value>,
+    directions: Vec<Value>,
+    qualifiers: Vec<Value>,
+    alignment: Value,
+}
+
+// Find candidate occurrences without consulting either label. Count a
+// classification difference only for mutually unique alignments. A tie
+// cannot be broken by preferring the expected answer or by sorting IDs.
+fn diagnose(refs: &Claims, preds: &Claims, missing: &[&str], extra: &[&str]) -> Diagnostics {
     let mut by_scan = BTreeMap::<_, Vec<_>>::new();
     for &p in extra {
+        let at = &preds[p].predicate[0];
         by_scan
-            .entry(preds[p].predicate[0].scan)
+            .entry((at.scan, at.unit.as_str(), at.piece))
             .or_default()
             .push(p);
     }
-    let mut candidates = Vec::new();
+    let mut candidates = BTreeMap::new();
+    let mut uses = BTreeMap::<_, usize>::new();
     for &r in missing {
         let a = &refs[r];
+        let at = &a.predicate[0];
         let (from, to) = a.endpoints();
-        for &p in by_scan.get(&a.predicate[0].scan).into_iter().flatten() {
+        for &p in by_scan
+            .get(&(at.scan, at.unit.as_str(), at.piece))
+            .into_iter()
+            .flatten()
+        {
             let b = &preds[p];
             if !aligned(&a.predicate, &b.predicate) {
                 continue;
             }
             let (x, y) = b.endpoints();
-            let reversed = !(aligned(from, x) && aligned(to, y));
-            if reversed && !(aligned(from, y) && aligned(to, x)) {
+            let forward = aligned(from, x) && aligned(to, y);
+            let reverse = aligned(from, y) && aligned(to, x);
+            if !forward && !reverse {
                 continue;
             }
-            let (x, y) = if reversed { (y, x) } else { (x, y) };
-            candidates.push((
-                from != x || to != y,
-                a.predicate != b.predicate,
-                a.relation != b.relation,
-                reversed,
-                r,
-                p,
-            ));
+            *uses.entry(p).or_default() += 1;
+            candidates
+                .entry(r)
+                .and_modify(|slot| *slot = None)
+                .or_insert_with(|| (forward != reverse).then_some((p, reverse)));
         }
     }
-    candidates.sort_unstable();
-    let (mut used_r, mut used_p) = (BTreeSet::new(), BTreeSet::new());
+    let mut unaligned = Vec::new();
+    let mut ambiguous = Vec::new();
+    let mut paired = BTreeSet::new();
+    let mut boundaries = Vec::new();
     let (mut confusions, mut directions, mut qualifiers) = (Vec::new(), Vec::new(), Vec::new());
-    for (_, _, confused, reversed, r, p) in candidates {
-        if used_r.contains(r) || used_p.contains(p) {
+    for &r in missing {
+        let Some(candidate) = candidates.get(r) else {
+            unaligned.push(r);
             continue;
-        }
-        used_r.insert(r);
-        used_p.insert(p);
+        };
+        let Some((p, reversed)) = candidate.filter(|(p, _)| uses[p] == 1) else {
+            ambiguous.push(r);
+            continue;
+        };
+        paired.insert(p);
         let a = &refs[r];
         let b = &preds[p];
         let pair = || json!({"reference_id": r, "prediction_id": p, "expected": a.relation, "predicted": b.relation});
-        if confused {
+        if a.relation != b.relation {
             confusions.push(pair());
         }
         if reversed {
             directions.push(pair());
         }
-        if a.qualifiers != b.qualifiers {
+        if a.boundary_variant(b) {
+            boundaries.push(pair());
+        } else if a.qualifiers != b.qualifiers {
             qualifiers.push(pair());
         }
     }
-    (confusions, directions, qualifiers)
+    let unaligned_predictions: Vec<_> = extra
+        .iter()
+        .copied()
+        .filter(|p| !uses.contains_key(p))
+        .collect();
+    let ambiguous_predictions: Vec<_> = uses.keys().filter(|p| !paired.contains(*p)).collect();
+    Diagnostics {
+        confusions,
+        directions,
+        qualifiers,
+        alignment: json!({
+            "unique_pairs": paired.len(), "boundary_candidates": boundaries,
+            "unaligned_references": unaligned, "unaligned_predictions": unaligned_predictions,
+            "ambiguous_references": ambiguous, "ambiguous_predictions": ambiguous_predictions
+        }),
+    }
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>> {

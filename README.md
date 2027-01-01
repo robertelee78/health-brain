@@ -523,6 +523,10 @@ kept in context must remain available in the cited passage.
 
 For individual assertion arrays, use `score --reference FILE --predictions FILE`
 with optional `--equivalences FILE` for independently reviewed boundaries.
+For unmatched assertions, `alignment` separates missing citation overlap,
+ambiguous pairings and boundary candidates. Only a unique pairing in both
+directions enters label diagnostics. Overlap never earns credit on its own.
+Duplicate predictions still count as false positives.
 Inspect an **unverified** snapshot with `query --db BOOK --graph FILE --unit ID`.
 Use `--relation NAME` or `--term TEXT` to narrow the results, `--offset` to
 continue, or `--expand ID` to read the cited units across pages. Section

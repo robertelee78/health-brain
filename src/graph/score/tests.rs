@@ -137,6 +137,75 @@ fn valid_label_confusion_counts_in_both_relations() -> Result<()> {
 }
 
 #[test]
+fn diagnostic_pairing_cannot_use_the_expected_label_to_break_a_tie() -> Result<()> {
+    let mut wider = sign();
+    wider["predicate"] = span(2, "usually lacks");
+    let mut other = sign();
+    other["relation"] = json!("finding");
+    other["roles"] = json!({"from_condition":span(0,"A"),"to_finding":span(16,"B")});
+    for (refs, preds) in [
+        (
+            vec![row(sign())],
+            vec![row(other.clone()), row(wider.clone())],
+        ),
+        (vec![row(other), row(wider)], vec![row(sign())]),
+    ] {
+        let n = refs.len();
+        let m = preds.len();
+        let report = score(refs, preds, &[])?;
+        assert_eq!(report["alignment"]["unique_pairs"], 0);
+        assert_eq!(
+            report["alignment"]["ambiguous_references"]
+                .as_array()
+                .unwrap()
+                .len(),
+            n
+        );
+        assert_eq!(
+            report["alignment"]["ambiguous_predictions"]
+                .as_array()
+                .unwrap()
+                .len(),
+            m
+        );
+        assert_eq!(report["confusion_pairs"], json!([]));
+        assert_eq!(report["totals"]["fn"], n);
+        assert_eq!(report["totals"]["fp"], m);
+    }
+    Ok(())
+}
+
+#[test]
+fn unaligned_occurrence_and_boundary_variation_do_not_become_label_errors() -> Result<()> {
+    let mut neighbor = sign();
+    neighbor["roles"]["to_sign"] = span(33, "B");
+    let mut wider = sign();
+    wider["qualifiers"][0]["evidence"] = span(2, "usually ");
+    let report = score(
+        vec![row(sign())],
+        vec![
+            row(neighbor.clone()),
+            row(wider.clone()),
+            row(wider.clone()),
+        ],
+        &[],
+    )?;
+    assert_eq!(report["totals"]["tp"], 0);
+    assert_eq!(report["totals"]["fp"], 3);
+    assert_eq!(report["duplicate_predictions"], 1);
+    assert_eq!(
+        report["alignment"]["unaligned_predictions"],
+        json!([row(neighbor).0["id"]])
+    );
+    assert_eq!(
+        report["alignment"]["boundary_candidates"][0]["prediction_id"],
+        row(wider).0["id"]
+    );
+    assert_eq!(report["wrong_qualifier"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn duplicates_do_not_inflate_credit_or_reference_coverage() -> Result<()> {
     let result = score(vec![row(sign())], vec![row(sign()), row(sign())], &[])?;
     assert_eq!(
