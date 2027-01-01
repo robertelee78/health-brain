@@ -100,13 +100,104 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
 
 // Follow potential recipe material backwards through rows, enumerations and
 // directions. Ordinary intervening prose ends the search, not a page turn.
-fn continues(text: &str, role: &str, in_recipe: &mut bool) -> Result<bool> {
+fn continues(text: &str, role: &str, in_recipe: &mut bool, reviewed: bool) -> Result<bool> {
     for line in text.lines().rev() {
+        if reviewed && role == "text" && intervening_prose(line.trim()) {
+            return Ok(false);
+        }
         if !continues_line(line.trim(), role, in_recipe)? {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+// A postposed restriction on an earlier sentence does not govern a
+// subsequent recipe merely because the preceding paragraph is one line.
+// Require a complete intervening sentence. Keep forward references,
+// numbered steps, tables and open conditionals on the conservative path.
+fn intervening_prose(line: &str) -> bool {
+    let Some(body) = line.strip_suffix(['.', '!', '?']) else {
+        return false;
+    };
+    let Some((earlier, last)) = body.rsplit_once(['.', '!', '?']) else {
+        return false;
+    };
+    if earlier.ends_with(|c: char| c.is_ascii_digit())
+        || !last.starts_with(char::is_whitespace)
+        || !last.trim_start().starts_with(char::is_uppercase)
+        || line.contains(['|', ':'])
+    {
+        return false;
+    }
+    let lower = line.to_ascii_lowercase();
+    let last = lower[earlier.len() + 1..].trim();
+    if recipe_material(last, "text")
+        || markers(last).next().is_some()
+        || words(last).any(|w| matches!(w, "unless" | "except"))
+    {
+        return false;
+    }
+    let previous = &lower[..earlier.len()];
+    let mut found = false;
+    for pos in markers(previous) {
+        let head = previous[..pos]
+            .rsplit(['.', ';', '!', '?'])
+            .next()
+            .unwrap_or_default();
+        if words(head).next().is_none() || recipe_material(head.trim(), "text") {
+            return false;
+        }
+        found = true;
+    }
+    found
+        && !words(&lower).any(|w| {
+            forward_reference(w)
+                || matches!(
+                    w,
+                    "unless" | "except" | "use" | "give" | "apply" | "take" | "administer"
+                )
+        })
+}
+
+#[test]
+fn prior_prose_is_not_a_dose_restriction() -> Result<()> {
+    let closed = "The result is grave if overlooked until late. Several cases occurred.";
+    assert!(!continues(closed, "text", &mut true, true)?);
+    assert!(continues(closed, "text", &mut true, false).is_err());
+    for pending in [
+        "If warm, use this. Measure carefully.",
+        "Rest if ill. If warm, prepare this. Stir carefully.",
+        "Prepare the following if warm. Measure carefully.",
+        "Rest if ill. 1. Measure carefully.",
+        "Rest if ill. | Powder | One part |",
+        "Rest if ill. Use only if warm.",
+    ] {
+        assert!(
+            continues(pending, "text", &mut true, true).is_err(),
+            "{pending}"
+        );
+    }
+    Ok(())
+}
+
+fn forward_reference(w: &str) -> bool {
+    matches!(
+        w,
+        "following"
+            | "follows"
+            | "below"
+            | "recipe"
+            | "formula"
+            | "mixture"
+            | "directions"
+            | "table"
+            | "thus"
+            | "prepare"
+            | "make"
+            | "mix"
+            | "ingredients"
+    )
 }
 
 fn recipe_material(line: &str, role: &str) -> bool {
@@ -158,22 +249,7 @@ fn continues_line(text: &str, role: &str, in_recipe: &mut bool) -> Result<bool> 
             independent
                 && !*in_recipe
                 && !tail.contains(':')
-                && !words(line).any(|w| matches!(
-                    w,
-                    "following"
-                        | "follows"
-                        | "below"
-                        | "recipe"
-                        | "formula"
-                        | "mixture"
-                        | "directions"
-                        | "table"
-                        | "thus"
-                        | "prepare"
-                        | "make"
-                        | "mix"
-                        | "ingredients"
-                )),
+                && !words(line).any(forward_reference),
             "possible inherited care condition requires scope review"
         );
         return Ok(false);
@@ -264,12 +340,17 @@ pub(super) fn check(
                 return Ok(());
             }
         }
-        if !continues(prefix, &unit.role, &mut in_recipe)? {
+        if !continues(prefix, &unit.role, &mut in_recipe, view.reviewed_text)? {
             return Ok(());
         }
     }
     for previous in unit.pieces[..index].iter().rev() {
-        if !continues(&source.quote(previous.span)?, &unit.role, &mut in_recipe)? {
+        if !continues(
+            &source.quote(previous.span)?,
+            &unit.role,
+            &mut in_recipe,
+            view.reviewed_text,
+        )? {
             return Ok(());
         }
     }
@@ -285,7 +366,12 @@ pub(super) fn check(
         if !same_article(unit, &previous) {
             break;
         }
-        if !continues(&source.text(&previous)?, &previous.role, &mut in_recipe)? {
+        if !continues(
+            &source.text(&previous)?,
+            &previous.role,
+            &mut in_recipe,
+            view.reviewed_text,
+        )? {
             break;
         }
     }
