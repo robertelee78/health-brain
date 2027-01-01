@@ -460,6 +460,49 @@ impl ReviewPath {
     }
 }
 
+// A rejected draft can predate today's support rules. Reconstruct its
+// citation IDs only to authenticate a *negative* verdict. Neither current
+// mapping nor approval may consume these records as verified entries.
+struct Dispute {
+    sha: String,
+    old: Draft,
+    records: Entries,
+    receipt: Value,
+    reviewer: String,
+}
+
+fn dispute(w: &Window, root: &Path, plan: &Plan) -> Result<Dispute> {
+    let bytes = fs::read(root.join(DRAFT))?;
+    let sha = digest(&bytes);
+    let Unique(value) = serde_json::from_slice(&bytes)?;
+    let mut old: Draft = serde_json::from_value(value)?;
+    ensure!(old.binding == plan.binding, "stale disputed draft");
+    let mut claims = BTreeMap::new();
+    for c in std::mem::take(&mut old.claims) {
+        let id = c.validate(w.source)?;
+        ensure!(claims.insert(id, c).is_none(), "duplicate disputed claim");
+    }
+    let mut records = Entries::new();
+    for pattern in &old.patterns {
+        let id = pattern.validate(w.source, &claims)?;
+        ensure!(
+            records.insert(id, serde_json::to_value(pattern)?).is_none(),
+            "duplicate disputed pattern"
+        );
+    }
+    for (id, c) in claims {
+        records.insert(id, serde_json::to_value(c)?);
+    }
+    let (receipt, reviewer) = independent::disputed(w, root, &sha, &old, &records)?;
+    Ok(Dispute {
+        sha,
+        old,
+        records,
+        receipt,
+        reviewer,
+    })
+}
+
 fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
     let mut plan = inventory(pair, w, root)?;
     let path = root.join("correction");
@@ -474,8 +517,13 @@ fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
         !root.join(CHECK).try_exists()? && !path.join("correction").try_exists()?,
         "conflicting or repeated correction"
     );
-    let (sha, old, records) = draft(w, root, &plan)?;
-    let (receipt, reviewer) = independent::disputed(w, root, &sha, &old, &records)?;
+    let Dispute {
+        sha,
+        old,
+        records,
+        receipt,
+        reviewer,
+    } = dispute(w, root, &plan)?;
     let Unique(value) = serde_json::from_slice(&fs::read(path.join("resolution.json"))?)?;
     let resolution: Resolution = serde_json::from_value(value)?;
     ensure!(
@@ -525,12 +573,17 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
         output["extraction"] = result.clone();
     }
     if dir.join(DRAFT).try_exists()? {
-        let (sha, d, records) = review.read(w)?;
         if review.prior.is_none()
-            && let Ok((receipt, _)) = independent::disputed(w, dir, &sha, &d, &records)
+            && independent::attempted(dir)?
+            && let Ok(previous) = dispute(w, dir, p)
         {
-            output["disputed_receipt_sha256"] = json!(digest(&serde_json::to_vec(&receipt)?));
+            output["disputed_receipt_sha256"] =
+                json!(digest(&serde_json::to_vec(&previous.receipt)?));
+            output["draft_sha256"] = json!(previous.sha);
+            output["records"] = json!(previous.records);
+            return Ok(output);
         }
+        let (sha, _, records) = review.read(w)?;
         output["draft_sha256"] = json!(sha);
         output["records"] = json!(records);
     }
