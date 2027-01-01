@@ -475,7 +475,56 @@ impl Claim {
             }
         }
         if continued_sign {
-            crate::graph::shadow::check_continuation(source, &unit, self)?;
+            // The shadow parser has to account for every sibling unaided.
+            // Independent review instead checks a disposition for each piece.
+            // A complete, locally re-stated assertion need not make unrelated
+            // siblings parse as signs of the same article title.
+            let self_contained = prospective
+                && left == 0
+                && text
+                    .chars()
+                    .skip(right)
+                    .filter(|c| !c.is_whitespace())
+                    .eq(['.'])
+                && self.subject.iter().chain(&self.object).all(local)
+                && self
+                    .subject
+                    .iter()
+                    .chain(&self.object)
+                    .map(|e| e.span.start)
+                    .min()
+                    == Some(sentence.start)
+                && self
+                    .subject
+                    .iter()
+                    .chain(&self.object)
+                    .map(|e| e.span.end)
+                    .max()
+                    == Some(sentence.end)
+                && (index == 0
+                    || source
+                        .quote(unit.pieces[index - 1].span)?
+                        .trim_end()
+                        .ends_with(['.', '!', '?']))
+                && match unit.pieces.get(index + 1) {
+                    None => true,
+                    Some(next) => {
+                        let next = source.quote(next.span)?.to_ascii_lowercase();
+                        let first = next
+                            .split(['.', '!', '?'])
+                            .next()
+                            .unwrap_or_default()
+                            .trim();
+                        Self::clear_scope(first)
+                            && !first.is_empty()
+                            && !first
+                                .split(|c: char| !c.is_alphabetic())
+                                .any(|word| cue(word).is_some())
+                    }
+                };
+            if !self_contained {
+                crate::graph::shadow::check_continuation(source, &unit, self)?;
+            }
         }
         Ok(())
     }
