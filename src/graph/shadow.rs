@@ -792,24 +792,72 @@ mod tests {
                     evidence: cite(rank)?,
                 }],
             };
-            c.check_source_review(&source)?;
-            c.qualifiers[0].target = Target::Object;
             assert!(c.check_source_review(&source).is_err());
-            c.qualifiers[0].target = Target::Relation;
             let (hedge, rest) = rank.split_once(' ').unwrap();
-            c.qualifiers[0].evidence = cite(rest)?;
+            c.qualifiers[0].evidence = cite(rest.trim_start_matches("the "))?;
+            c.qualifiers[0].evidence.extend(cite("of the causes of X")?);
             assert!(c.check_source_review(&source).is_err());
-            c.qualifiers[0].evidence = cite(rank)?;
             c.qualifiers.push(Qualifier {
-                target: Target::Relation,
-                detail: Detail::Modality(crate::graph::claims::Modality::Uncertain),
+                target: Target::Degree,
+                detail: cue(hedge)
+                    .unwrap_or(Detail::Modality(crate::graph::claims::Modality::Uncertain)),
                 evidence: cite(hedge)?,
             });
+            c.validate(&source)?;
+            c.check_source_review(&source)?;
+            assert!(!c.uncertain_link());
+            c.qualifiers[0].target = Target::Object;
+            assert!(c.validate(&source).is_err());
+            c.qualifiers[0].target = Target::Relation;
+            c.qualifiers[0].evidence.pop();
+            assert!(c.check_source_review(&source).is_err());
+            c.qualifiers[0].evidence.extend(cite("of the causes of X")?);
+            c.qualifiers[1].target = Target::Relation;
             assert!(c.check_source_review(&source).is_err());
             c.qualifiers[0].detail = cue("frequent").unwrap();
             c.qualifiers[0].evidence = cite(rest.trim_start_matches("the "))?;
             assert!(c.check_source_review(&source).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_rank_crossing_scans_requires_the_stated_comparison_and_antecedent() -> Result<()> {
+        let text =
+            "Several causes are named. Perhaps the most\nfrequent of those causes of X is Y.";
+        let (source, unit) = pages(&text.lines().collect::<Vec<_>>(), "text", "X")?;
+        let cite = |s: &str| {
+            let start = text.find(s).unwrap();
+            source.anchor(&unit, start..start + s.len())
+        };
+        let mut degree = cite("Several causes")?;
+        degree.extend(cite("most\nfrequent")?);
+        degree.extend(cite("of those causes")?);
+        let mut c = Claim {
+            relation: Relation::AttributedCause,
+            subject: cite("X")?,
+            predicate: cite("causes of")?,
+            object: cite("Y")?,
+            qualifiers: vec![
+                Qualifier {
+                    target: Target::Relation,
+                    detail: Detail::Degree,
+                    evidence: degree,
+                },
+                Qualifier {
+                    target: Target::Degree,
+                    detail: Detail::Modality(crate::graph::claims::Modality::Uncertain),
+                    evidence: cite("Perhaps")?,
+                },
+            ],
+        };
+        c.validate(&source)?;
+        c.check_source_review(&source)?;
+        let mut missing = c.clone();
+        missing.qualifiers[0].evidence.remove(0);
+        assert!(missing.check_source_review(&source).is_err());
+        c.qualifiers[1].evidence = cite("Several")?;
+        assert!(c.check_source_review(&source).is_err());
         Ok(())
     }
 

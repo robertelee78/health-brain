@@ -5,6 +5,7 @@ use anyhow::{Context, bail};
 mod comparison;
 mod conditions;
 mod prose;
+mod ranking;
 use prose::Prose;
 
 fn covers(e: &Evidence, unit: &str, s: Slice) -> bool {
@@ -29,26 +30,6 @@ pub(in crate::graph) fn cue(word: &str) -> Option<Detail> {
         "except" | "unless" | "excepting" => Exception,
         _ => return None,
     })
-}
-
-// Ranking among alternatives says nothing about absolute prevalence.
-// Keep a local hedge inside the literal degree, not on the assertion.
-// Byte offsets here are into ASCII-lowercased text, never source offsets.
-fn rank_start(before: &str) -> Option<usize> {
-    let mut words = before.split_whitespace().rev();
-    let rank = words.next()?;
-    if !matches!(rank, "most" | "least" | "more" | "less") {
-        return None;
-    }
-    let mut first = rank;
-    let mut prior = words.next();
-    if prior == Some("the") {
-        prior = words.next();
-    }
-    if let Some(hedge @ ("perhaps" | "probably" | "possibly")) = prior {
-        first = hedge;
-    }
-    before.rfind(first)
 }
 
 impl Claim {
@@ -481,14 +462,12 @@ impl Claim {
                 end: at + token.chars().count(),
             };
             at += part.chars().count();
-            // An auxiliary within the degree will be checked with the
-            // complete rank at "frequent", not as a second assertion.
-            if prospective
-                && (token.eq_ignore_ascii_case("probably")
-                    || token.eq_ignore_ascii_case("possibly"))
+            // Process a hedge and its comparison together at the rank.
+            if (token.eq_ignore_ascii_case("probably") || token.eq_ignore_ascii_case("possibly"))
                 && let Some((before, after)) = lower[preceding.len()..].split_once("frequent")
                 && !after.starts_with(char::is_alphabetic)
-                && rank_start(before) == Some(0)
+                && ranking::prefix(before)
+                    .is_some_and(|r| r.hedge.is_some_and(|(at, _, _)| at == 0))
             {
                 continue;
             }
@@ -500,13 +479,12 @@ impl Claim {
                     },
                     Detail::Frequency(rate),
                 )
-            } else if prospective
-                && token.eq_ignore_ascii_case("frequent")
-                && let Some(start) = rank_start(preceding)
+            } else if token.eq_ignore_ascii_case("frequent")
+                && let Some(rank) = ranking::prefix(preceding)
             {
                 (
                     Slice {
-                        start: sentence.start + preceding[..start].chars().count(),
+                        start: sentence.start + preceding[..rank.start].chars().count(),
                         ..span
                     },
                     Detail::Degree,
@@ -624,15 +602,8 @@ impl Claim {
                 "ambiguous qualifier attachment needs review"
             );
             if detail == Detail::Degree {
-                ensure!(
-                    self.qualifiers.iter().all(|q| {
-                        !matches!(q.detail, Detail::Frequency(_) | Detail::Modality(_))
-                            || !q.evidence.iter().any(|e| {
-                                local(e) && e.span.start < span.end && span.start < e.span.end
-                            })
-                    }),
-                    "rank does not establish absolute frequency or hedge the assertion"
-                );
+                ranking::check(self, sentence, &lower, preceding, span, &mut matched)?;
+                continue;
             }
             let mut hit = false;
             for (idx, q) in self.qualifiers.iter().enumerate() {
@@ -651,11 +622,6 @@ impl Claim {
                     );
                 }
                 match detail {
-                    Detail::Degree => ensure!(
-                        !hit && q.target == Target::Relation
-                            && matches!(&q.evidence[..], [e] if e.span == span),
-                        "cite the complete frequency rank and its hedge as one literal degree"
-                    ),
                     Detail::Characteristic => ensure!(
                         self.relation == Relation::Sign
                             && matches!(
@@ -691,6 +657,10 @@ impl Claim {
             && self.relation == Relation::ExpectedBenefit
             && comparison::check(self, text, piece.span, sentence, p)?;
         for (q, hit) in self.qualifiers.iter().zip(matched) {
+            if q.target == Target::Degree || (hit && q.detail == Detail::Degree) {
+                ensure!(hit, "modality lacks its stated rank");
+                continue;
+            }
             match q.detail {
                 Detail::Characteristic
                 | Detail::Frequency(_)

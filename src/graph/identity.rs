@@ -451,9 +451,9 @@ fn corroborate(left: Bound<'_>, right: Bound<'_>, [a, b]: &[Reading; 2]) -> Resu
 }
 
 fn uncertain(c: &Claim) -> bool {
-    c.qualifiers
-        .iter()
-        .any(|q| matches!(q.detail, Detail::Modality(Modality::Uncertain)))
+    c.qualifiers.iter().any(|q| {
+        q.target != Target::Degree && matches!(q.detail, Detail::Modality(Modality::Uncertain))
+    })
 }
 
 fn uncertain_warning(c: &Claim) -> bool {
@@ -488,7 +488,7 @@ fn contradicts(a: &Claim, b: &Claim) -> bool {
         && a.qualifiers.iter().any(is_scope)
         && !a.qualifiers.iter().any(|q| {
             matches!(q.detail,
-            Detail::Modality(m) if m != Modality::Asserted)
+            Detail::Modality(m) if q.target != Target::Degree && m != Modality::Asserted)
         })
         && !a
             .qualifiers
