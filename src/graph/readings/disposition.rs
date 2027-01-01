@@ -373,6 +373,23 @@ impl Comparison {
         Ok(ids)
     }
 
+    pub(super) fn rejected_rows(&self) -> impl Iterator<Item = (String, &Value)> {
+        self.readings
+            .iter()
+            .zip(MODELS)
+            .filter_map(|(audit, (_, _, family))| {
+                let Outcome::Partial(partial) = &audit.outcome else {
+                    return None;
+                };
+                Some(
+                    partial
+                        .rejected_rows()
+                        .map(move |(i, raw)| (format!("{family}:rejected_row:{i}"), raw)),
+                )
+            })
+            .flatten()
+    }
+
     fn disagree(&mut self, id: String, left: Value, right: Value) {
         self.raise(&id, json!({"kind":"disagreement"}));
         self.disputed.insert(id, Value::Array(vec![left, right]));

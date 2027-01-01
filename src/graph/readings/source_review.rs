@@ -4,6 +4,7 @@
 use super::super::{freeze::Proof, unique::Unique};
 use super::*;
 
+mod anchors;
 mod causes;
 mod screen;
 pub(crate) use screen::screen;
@@ -507,6 +508,10 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let p = &review.plan;
     let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    let anchors = anchors::candidates(w, p)?;
+    if !anchors.is_empty() {
+        output["anchor_candidates"] = json!(anchors);
+    }
     if let Some(vocabulary) = &p.vocabulary {
         output["vocabulary_review"] = json!(vocabulary);
     } else if !p.gaps.is_empty() {

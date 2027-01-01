@@ -399,6 +399,11 @@ It returns the unit directory, article binding, source pieces, original
 attempts and required disposition keys. Use the original ledger: don't
 discard a failed reading. Do not mix this route with legacy editorial
 decisions or blind rounds. Resolve vocabulary gaps before proceeding.
+For rejected reader rows, `anchor_candidates` suggests uniquely located
+target quotations with a wrong occurrence number or a space in place of a
+page join. Each suggestion names the rejected row and citation path. Check
+the original role and context: the suggestion neither repairs the receipt
+nor approves a claim. Repeated wording is left for review.
 A `vocabulary_blocked` plan lists the original flag keys and exact citations.
 After a documented owner decision, keep `source-vocabulary.json` beside the
 original receipts with the blocked `binding`, `owner`, `approval` reference
