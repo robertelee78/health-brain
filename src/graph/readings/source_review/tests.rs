@@ -377,6 +377,61 @@ fn reasons_keep_the_original_comparison_not_a_nearby_duplicate() -> Result<()> {
 }
 
 #[test]
+fn an_embedded_outcome_keeps_its_frequency_off_the_care_plan() -> Result<()> {
+    use crate::graph::claims::{Detail, Frequency, Qualifier, Relation, Target};
+    let s = fixture()?;
+    let text = "Escape from the usually severe result of X depends on rest.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.chars().count()],
+    )?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let cite = |t: &str| {
+        let start = text.find(t).unwrap();
+        s.anchor(&units[0], start..start + t.len())
+    };
+    let result = Claim {
+        subject: cite("X")?,
+        predicate: cite("result of")?,
+        object: cite("severe result")?,
+        relation: Relation::Outcome,
+        qualifiers: vec![Qualifier {
+            target: Target::Relation,
+            detail: Detail::Frequency(Frequency::Usual),
+            evidence: cite("usually")?,
+        }],
+    };
+    let mut care = Claim {
+        subject: cite("X")?,
+        predicate: cite("depends on")?,
+        object: cite("rest")?,
+        relation: Relation::GeneralCare,
+        qualifiers: vec![Qualifier {
+            target: Target::Relation,
+            detail: Detail::Degree,
+            evidence: cite("Escape from the usually severe result")?,
+        }],
+    };
+    assert!(validate_records(&w, vec![care.clone()], &[]).is_err());
+    let records = validate_records(&w, vec![care.clone(), result.clone()], &[])?;
+    assert_eq!(
+        records[&care.validate(&s)?]["qualifiers"][0]["detail"]["kind"],
+        "degree"
+    );
+    assert_eq!(
+        records[&result.validate(&s)?]["qualifiers"][0]["detail"]["value"],
+        "usual"
+    );
+    care.qualifiers.push(result.qualifiers[0].clone());
+    assert!(validate_records(&w, vec![care.clone(), result.clone()], &[]).is_err());
+    care.qualifiers[0].evidence = cite("Escape")?;
+    assert!(validate_records(&w, vec![care, result], &[]).is_err());
+    Ok(())
+}
+
+#[test]
 fn prospective_frequency_and_relief_require_exact_roles_and_occurrences() -> Result<()> {
     use crate::graph::claims::{Detail, Frequency, Qualifier, Relation, Target};
     let s = fixture()?;
