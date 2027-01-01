@@ -93,4 +93,4 @@ Deliver the Rust import/normalize workflow and a reviewed overlay for the 1892 r
 
 ## Consequences
 
-A corrected edition can be rebuilt and reviewed without destroying the transcription. Editorial review costs more than splitting on headings, but a vector index cannot recover missing scope. Audit counts are snapshot checks, not limits on future books. [ADR-002](ADR-002-evidence-graph.md) defines what can be asserted from these units.
+A corrected edition can be rebuilt and reviewed without destroying the transcription. Editorial review costs more than splitting on headings, but a vector index cannot recover missing scope. Audit counts are snapshot checks, not limits on future books. [ADR-002](ADR-002-evidence-graph.md) defines what can be asserted from these units. Withholding a disputed relationship never excludes the source passage from search or relaxes scan review, reconstruction or coverage requirements.
