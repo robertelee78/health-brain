@@ -628,6 +628,46 @@ mod tests {
     }
 
     #[test]
+    fn reviewed_coordinated_signs_keep_shared_frequency_but_not_their_neighbors_modality()
+    -> Result<()> {
+        let line = "Y is usually developed with fatigue. In most cases the patient feels weak and may have chills.";
+        let (s, u) = pages(&[line, "Unrelated prose follows."], "text", "Y")?;
+        let cite = |word: &str| {
+            let start = line.find(word).unwrap();
+            s.anchor(&u, start..start + word.len())
+        };
+        let qualifier = |detail, word: &str| -> Result<Qualifier> {
+            Ok(Qualifier {
+                target: Target::Relation,
+                detail,
+                evidence: cite(word)?,
+            })
+        };
+        let mut c = Claim {
+            subject: cite("Y")?,
+            predicate: cite("is usually developed with")?,
+            object: cite("fatigue")?,
+            relation: Relation::Sign,
+            qualifiers: vec![qualifier(cue("usually").unwrap(), "usually")?],
+        };
+        c.check_source_review(&s)?;
+        c.predicate = cite("feels")?;
+        c.object = cite("weak")?;
+        c.qualifiers[0] = qualifier(cue("usually").unwrap(), "In most cases")?;
+        assert!(c.check_source_review(&s).is_err());
+        c.qualifiers.push(qualifier(Detail::InheritedScope, "Y")?);
+        c.check_source_review(&s)?;
+        c.qualifiers.push(qualifier(cue("may").unwrap(), "may")?);
+        assert!(c.check_source_review(&s).is_err());
+        c.predicate = cite("may have")?;
+        c.object = cite("chills")?;
+        c.check_source_review(&s)?;
+        c.qualifiers.remove(0);
+        assert!(c.check_source_review(&s).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn every_word_boundary_can_continue_a_sign() -> Result<()> {
         for sentence in [
             "Fever is usually absent in croup.",
