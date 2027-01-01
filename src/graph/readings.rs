@@ -58,6 +58,9 @@ pub(crate) struct Args {
     /// List source-review obligations and check a prospective draft without inference or approval.
     #[arg(long, conflicts_with_all = ["bindings", "capture", "capture_family", "require_complete"])]
     source_plan: bool,
+    /// Check draft records offline and map their canonical IDs to pieces before disposition.
+    #[arg(long, requires = "source_plan")]
+    map_records: Option<PathBuf>,
     /// Request one independent source check of a validated draft. Never retry a start.
     #[arg(long,value_parser=["opus","glm","gpt"],conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family"])]
     verify_source: Option<String>,
@@ -637,6 +640,9 @@ pub(crate) fn run(args: Args) -> Result<()> {
         )?);
     }
     if args.source_plan {
+        if let Some(path) = args.map_records {
+            return crate::emit(&source_review::map_records(&pair, &w, &dir, &path)?);
+        }
         return crate::emit(&source_review::plan(&pair, &w, &dir)?);
     }
     if let Some(reviewer) = args.verify_source {
