@@ -62,7 +62,7 @@ pub(crate) struct Args {
     #[arg(long, requires = "source_plan")]
     map_records: Option<PathBuf>,
     /// Request one independent source check of a validated draft. Never retry a start.
-    #[arg(long,value_parser=["opus","glm","gpt"],conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family"])]
+    #[arg(long,value_parser=["opus","glm","gpt","kimi"],conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family"])]
     verify_source: Option<String>,
     /// Run Rust first, then request one grammar-constrained Opus reading of an unresolved unit.
     #[arg(long, conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family","verify_source","require_complete"])]

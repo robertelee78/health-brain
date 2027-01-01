@@ -440,7 +440,9 @@ together until an editor checks which instructions apply to each.
 
 Instead of a human `source-check.json`, a model-authored draft may use
 `readings BOOK --ledger DIR --unit ID --verify-source opus` (or `glm`,
-`gpt`). This explicitly requests one independent check. Name the author
+`gpt`, `kimi`). Kimi uses `kimi-code-global/k3.1-pro`, a separate family
+for drafts that already involve GPT, GLM and Claude. This explicitly
+requests one independent check. Name the author
 as `provider/model` and list **all** contributing model identities,
 including the author, in `contributors`. The reviewer must come from a
 different base family. The review sees the complete article, source spans,
