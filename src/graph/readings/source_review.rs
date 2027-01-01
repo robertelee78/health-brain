@@ -219,10 +219,17 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
             "missing extraction contributor"
         );
     }
+    let records = validate_records(w, std::mem::take(&mut d.claims), &d.patterns)?;
+    let by_piece = piece_map(w, &records, plan)?;
+    check_decisions(w, d, plan, &records, &by_piece)?;
+    Ok(records)
+}
+
+fn validate_records(w: &Window, proposed: Vec<Claim>, patterns: &[Pattern]) -> Result<Entries> {
     let mut claims = BTreeMap::new();
     let mut orders = None;
     let listed = causes::candidates(w)?;
-    for c in d.claims.drain(..) {
+    for c in proposed {
         let id = c.validate(w.source)?;
         if c.relation == registry::Relation::After && orders.is_none() {
             orders = Some(temporal::extract(w)?);
@@ -272,15 +279,21 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
         }
         records.insert(id.clone(), serde_json::to_value(c)?);
     }
-    for pattern in &d.patterns {
+    for pattern in patterns {
         let id = pattern.validate(w.source, &claims)?;
         ensure!(
             records.insert(id, serde_json::to_value(pattern)?).is_none(),
             "duplicate source pattern"
         );
     }
+    Ok(records)
+}
+
+type PieceMap<'a> = BTreeMap<String, BTreeSet<&'a str>>;
+
+fn piece_map<'a>(w: &Window, records: &'a Entries, plan: &Plan) -> Result<PieceMap<'a>> {
     let mut by_piece = BTreeMap::<String, BTreeSet<&str>>::new();
-    for (id, value) in &records {
+    for (id, value) in records {
         let mut spans = Vec::new();
         crate::graph::cards::collect(value, &mut spans)?;
         citations(w, &spans)?;
@@ -290,6 +303,16 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
             }
         }
     }
+    Ok(by_piece)
+}
+
+fn check_decisions(
+    w: &Window,
+    d: &Draft,
+    plan: &Plan,
+    records: &Entries,
+    by_piece: &PieceMap<'_>,
+) -> Result<()> {
     for (key, decision) in &d.decisions {
         ensure!(
             !decision.rationale.trim().is_empty(),
@@ -333,7 +356,38 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
             ),
         }
     }
-    Ok(records)
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposed {
+    binding: String,
+    claims: Vec<Claim>,
+    patterns: Vec<Pattern>,
+}
+
+pub(super) fn map_records(pair: &Pair, w: &Window, dir: &Path, path: &Path) -> Result<Value> {
+    let review = review_path(pair, w, dir)?;
+    let plan = &review.plan;
+    let Unique(value) = serde_json::from_reader(std::io::BufReader::new(File::open(path)?))?;
+    let proposed: Proposed = serde_json::from_value(value)?;
+    ensure!(proposed.binding == plan.binding, "stale source mapping");
+    ensure!(
+        w.parts["target"].unit.scoped
+            || (proposed.claims.is_empty() && proposed.patterns.is_empty()),
+        "unscoped label cannot supply a medical claim"
+    );
+    let records = validate_records(w, proposed.claims, &proposed.patterns)?;
+    let by_piece = piece_map(w, &records, plan)?;
+    let unmapped: Vec<_> = plan
+        .obligations
+        .iter()
+        .filter(|key| !by_piece.contains_key(*key))
+        .collect();
+    Ok(
+        json!({"status":"inspection_only","binding":plan.binding,"records":records,"piece_records":by_piece,"unmapped":unmapped}),
+    )
 }
 
 fn draft(w: &Window, dir: &Path, p: &Plan) -> Result<(String, Draft, Entries)> {

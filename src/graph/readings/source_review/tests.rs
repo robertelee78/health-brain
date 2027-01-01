@@ -231,6 +231,37 @@ fn disputed_omission_requires_changed_records_and_an_independent_new_family() ->
 }
 
 #[test]
+fn mapping_uses_reviewed_roles_but_cannot_dispose_a_piece() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let path = root.join("proposals.json");
+    let binding = inventory(&pair, &w, root)?.binding;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.first_key_value().unwrap();
+    let mut proposed = json!({"binding":binding,"claims":[c],"patterns":[]});
+    let inspect = |v: &Value| -> Result<Value> {
+        write(root, "proposals.json", v)?;
+        map_records(&pair, &w, root, &path)
+    };
+    let result = inspect(&proposed)?;
+    assert_eq!(result["piece_records"]["piece:0"], json!([id]));
+    assert_eq!(result["records"][id], *c);
+    assert!(!present(root)?);
+    assert!(project(&pair, &w, root).is_err());
+    proposed["claims"][0]["object"] = c["subject"].clone();
+    assert!(inspect(&proposed).is_err());
+    proposed["claims"] = json!([]);
+    assert_eq!(inspect(&proposed)?["unmapped"], json!(["piece:0"]));
+    proposed["binding"] = json!("old");
+    assert!(inspect(&proposed).is_err());
+    Ok(())
+}
+
+#[test]
 fn unscoped_label_can_be_reviewed_but_never_supplies_an_assertion() -> Result<()> {
     let s = fixture()?;
     s.db.execute("UPDATE page SET body='HEART.'", [])?;

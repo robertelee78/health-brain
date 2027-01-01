@@ -418,8 +418,13 @@ together until an editor checks which instructions apply to each.
    and `decisions` keyed by every obligation. Each decision needs
    `rationale`, source `evidence`, and `disposition`: `{"include":["ID"]}`,
    `"rejected"` (candidate only), `"no_relevant_assertion"` (empty piece
-   only), or `"source_indeterminate"`. Use IDs from `health-brain claims BOOK proposals.json`.
-   Cite each `piece:N` in full and include every record using it.
+   only), or `"source_indeterminate"`. To compute IDs before writing decisions,
+   add `--map-records FILE` to `--source-plan`. Supply a JSON object with
+   the plan's `binding`, normalized `claims` and `patterns`. `piece_records`
+   lists the records using each piece; `unmapped` lists obligations with
+   no automatic mapping, **not** approved empty pieces. This offline command
+   never writes a draft or a decision. Cite each `piece:N` in full and include
+   every record using it.
 2. Run `--source-plan` again. An independent editor checks the exact draft
    against the entire article, not the first editor's reasoning alone. In
    `source-check.json` record the returned `draft_sha256`, `reviewer` and
