@@ -12,12 +12,14 @@ pub(super) use residual::extract;
 mod independent;
 pub(super) use independent::capture;
 mod temporal;
+mod vocabulary;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
 pub(in crate::graph) const METHOD: &str = "independent_source:5";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join("correction").try_exists()?
+        || dir.join(vocabulary::FILE).try_exists()?
         || dir.join(DRAFT).try_exists()?
         || dir.join(CHECK).try_exists()?
         || independent::attempted(dir)?
@@ -76,6 +78,8 @@ struct Plan {
     pieces: Vec<Evidence>,
     original: disposition::Comparison,
     residual: Option<Value>,
+    vocabulary: Option<vocabulary::Review>,
+    gaps: BTreeMap<String, Vec<Evidence>>,
 }
 
 fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
@@ -122,7 +126,8 @@ fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
     let original = pair.compare(w, dir)?;
     let pieces = w.source.evidence(&unit.id)?;
     w.source.verify(&pieces)?;
-    let mut obligations = original.obligations()?;
+    let mut gaps = BTreeMap::new();
+    let mut obligations = original.obligations(w, &mut gaps)?;
     let residual = residual::load(w, dir)?;
     if let Some(result) = &residual {
         attempts.insert(
@@ -130,6 +135,13 @@ fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
             digest(&serde_json::to_vec(result)?),
         );
         let answer = &result["reading"];
+        if let Some(flags) = answer["flags"].as_array() {
+            for (i, flag) in flags.iter().enumerate() {
+                if flag["kind"] == "missing_label" {
+                    gaps.insert(format!("extraction:flags:{i}"), w.spans(&flag["evidence"])?);
+                }
+            }
+        }
         obligations.insert("extraction:reading".into());
         for field in ["claims", "flags", "changes", "patterns"] {
             for i in 0..answer[field]
@@ -154,8 +166,15 @@ fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
             &obligations,
         ),
     )?;
+    let mut binding = format!("{:x}", hash.finalize());
+    let vocabulary = vocabulary::load(w, dir, &binding, &gaps)?;
+    if let Some(review) = &vocabulary {
+        binding = digest(&serde_json::to_vec(&(&binding, review))?);
+    }
     Ok(Plan {
-        binding: format!("{:x}", hash.finalize()),
+        binding,
+        vocabulary,
+        gaps,
         obligations,
         pieces,
         original,
@@ -184,6 +203,10 @@ fn citations(w: &Window, evidence: &[Evidence]) -> Result<()> {
 
 fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
     ensure!(
+        plan.gaps.is_empty() || plan.vocabulary.is_some(),
+        "unresolved vocabulary gap"
+    );
+    ensure!(
         d.binding == plan.binding && !d.author.trim().is_empty(),
         "stale or anonymous source draft"
     );
@@ -206,12 +229,7 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
     if let Some(extraction) = &plan.residual {
         let raw = &extraction["reading"];
         ensure!(
-            raw["reason"] != "missing_label"
-                && !raw["flags"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|f| f["kind"] == "missing_label"),
+            raw["reason"] != "missing_label",
             "unresolved vocabulary gap"
         );
         ensure!(
@@ -222,6 +240,9 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
     let records = validate_records(w, std::mem::take(&mut d.claims), &d.patterns)?;
     let by_piece = piece_map(w, &records, plan)?;
     check_decisions(w, d, plan, &records, &by_piece)?;
+    if let Some(vocabulary) = &plan.vocabulary {
+        vocabulary.check(d, &records)?;
+    }
     Ok(records)
 }
 
@@ -372,6 +393,10 @@ pub(super) fn map_records(pair: &Pair, w: &Window, dir: &Path, path: &Path) -> R
     let plan = &review.plan;
     let Unique(value) = serde_json::from_reader(std::io::BufReader::new(File::open(path)?))?;
     let proposed: Proposed = serde_json::from_value(value)?;
+    ensure!(
+        plan.gaps.is_empty() || plan.vocabulary.is_some(),
+        "unresolved vocabulary gap"
+    );
     ensure!(proposed.binding == plan.binding, "stale source mapping");
     ensure!(
         w.parts["target"].unit.scoped
@@ -482,6 +507,13 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let p = &review.plan;
     let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    if let Some(vocabulary) = &p.vocabulary {
+        output["vocabulary_review"] = json!(vocabulary);
+    } else if !p.gaps.is_empty() {
+        output["status"] = json!("vocabulary_blocked");
+        output["vocabulary_gaps"] = json!(p.gaps);
+        return Ok(output);
+    }
     output["temporal_candidates"] = json!(temporal::extract(w)?);
     output["cause_candidates"] = json!(causes::candidates(w)?);
     if let Some(result) = &p.residual {
@@ -561,6 +593,9 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .filter_map(|v| v["relation"].as_str().map(str::to_owned))
         .collect();
     let mut audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"contributors":d.contributors,"decisions":d.decisions,"check":check});
+    if let Some(vocabulary) = p.vocabulary {
+        audit["vocabulary_review"] = json!(vocabulary);
+    }
     if let Some((_, _, prior)) = review.prior {
         audit["correction_of"] = prior;
     }

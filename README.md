@@ -399,6 +399,15 @@ It returns the unit directory, article binding, source pieces, original
 attempts and required disposition keys. Use the original ledger: don't
 discard a failed reading. Do not mix this route with legacy editorial
 decisions or blind rounds. Resolve vocabulary gaps before proceeding.
+A `vocabulary_blocked` plan lists the original flag keys and exact citations.
+After a documented owner decision, keep `source-vocabulary.json` beside the
+original receipts with the blocked `binding`, `owner`, `approval` reference
+and `items` keyed by every gap. Each item needs its exact `evidence`,
+`rationale` and `disposition`: `"context"` for source wording without an
+edge or `{"existing":"RELATION"}` for an existing relationship. Reopen
+the plan for the new binding. Reject the proposed label for context-only
+items; otherwise include the existing claim covering the cited wording.
+Both require independent source verification. This cannot add a relation.
 An unscoped plate label or heading matching its title can be independently
 reviewed as `no_relevant_assertion`. It cannot supply a medical claim.
 

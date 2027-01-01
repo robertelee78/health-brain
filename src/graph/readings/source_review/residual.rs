@@ -192,6 +192,57 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn gap_disposition_binds_original_occurrence_and_cannot_approve_itself() -> Result<()> {
+        let s = fixture()?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let pair = Pair::new(&w, None)?;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut answer = sign();
+        answer["flags"] = json!([{"kind":"missing_label","detail":"symptom wording","evidence":[{"where":"target","quote":"X","occurrence":1}]}]);
+        let p = extract(&pair, &w, root, |provider, model, _, _| {
+            transport::synthetic(provider, model, &json!({"reading":answer}).to_string())
+        })?;
+        let key = "extraction:flags:0";
+        assert_eq!(p["status"], "vocabulary_blocked");
+        let evidence = &p["vocabulary_gaps"][key];
+        assert_eq!(evidence[0]["quote"], "X");
+        let mut owner = json!({"binding":p["binding"],"owner":"robertelee78","approval":"test decision","items":{(key):{"disposition":{"existing":"sign"},"rationale":"explicit symptom","evidence":evidence}}});
+        let file = root.join(vocabulary::FILE);
+        for field in ["owner", "binding"] {
+            let mut changed = owner.clone();
+            changed[field] = json!("wrong");
+            fs::write(&file, changed.to_string())?;
+            assert!(plan(&pair, &w, root).is_err());
+        }
+        let mut changed = owner.clone();
+        changed["items"][key]["evidence"] = p["pieces"].clone();
+        fs::write(&file, changed.to_string())?;
+        assert!(plan(&pair, &w, root).is_err());
+        fs::write(&file, owner.to_string())?;
+        let ready = plan(&pair, &w, root)?;
+        assert_ne!(ready["binding"], p["binding"]);
+        let entries = Reading::parse(&sign(), &w)?.entries;
+        let (id, c) = entries.first_key_value().unwrap();
+        let mut decisions = json!({});
+        for k in ready["obligations"].as_array().unwrap() {
+            let k = k.as_str().unwrap();
+            decisions[k] = json!({"disposition":{"include":[id]},"evidence":if k==key {evidence} else {&p["pieces"]},"rationale":"explicit symptom"});
+        }
+        let mut d = json!({"binding":ready["binding"],"author":AUTHOR,"contributors":[AUTHOR],"claims":[c],"patterns":[],"decisions":decisions});
+        fs::write(root.join(DRAFT), d.to_string())?;
+        assert_eq!(plan(&pair, &w, root)?["records"][id], *c);
+        assert!(project(&pair, &w, root).is_err());
+        owner["items"][key]["disposition"] = json!("context");
+        fs::write(&file, owner.to_string())?;
+        assert!(project(&pair, &w, root).is_err());
+        d["binding"] = json!(inventory(&pair, &w, root)?.binding);
+        fs::write(root.join(DRAFT), d.to_string())?;
+        assert!(plan(&pair, &w, root).is_err());
+        Ok(())
+    }
+    #[test]
     fn extracted_candidates_are_not_approvals_or_retry_permissions() -> Result<()> {
         let s = fixture()?;
         let units = s.units()?;

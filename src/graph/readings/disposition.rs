@@ -318,8 +318,30 @@ fn verify(source: &Source, unit: &str, detail: &str, evidence: &[Evidence]) -> R
 }
 
 impl Comparison {
-    pub(super) fn obligations(&self) -> Result<BTreeSet<String>> {
-        ensure!(self.missing_labels == 0, "unresolved vocabulary gap");
+    pub(super) fn obligations(
+        &self,
+        w: &Window,
+        gaps: &mut BTreeMap<String, Vec<Evidence>>,
+    ) -> Result<BTreeSet<String>> {
+        for (id, card) in &self.cards {
+            for reason in &card.reasons {
+                if reason["kind"] == "missing_label" {
+                    ensure!(
+                        gaps.insert(
+                            id.clone(),
+                            serde_json::from_value(reason["evidence"].clone())
+                                .context("unanchored vocabulary gap")?
+                        )
+                        .is_none(),
+                        "ambiguous vocabulary gap"
+                    );
+                }
+            }
+        }
+        ensure!(
+            gaps.len() == self.missing_labels,
+            "unresolved vocabulary gap"
+        );
         let mut ids: BTreeSet<_> = self
             .verified
             .keys()
@@ -338,12 +360,12 @@ impl Comparison {
                 }
                 Outcome::Partial(partial) => {
                     for (kind, row) in partial.review_rows() {
-                        ensure!(
-                            row["unverified"]["kind"] != "missing_label",
-                            "unresolved vocabulary gap"
-                        );
                         let field = row["field"].as_str().unwrap_or(kind);
-                        ids.insert(format!("{family}:{field}:{}", row["index"]));
+                        let id = format!("{family}:{field}:{}", row["index"]);
+                        if row["unverified"]["kind"] == "missing_label" {
+                            gaps.insert(id.clone(), w.spans(&row["unverified"]["evidence"])?);
+                        }
+                        ids.insert(id);
                     }
                 }
             }
