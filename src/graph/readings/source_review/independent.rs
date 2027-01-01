@@ -139,12 +139,15 @@ pub(in crate::graph::readings) fn capture(
     reviewer: &str,
     send: impl FnOnce(&str, &str, &str, &str) -> Result<Value>,
 ) -> Result<()> {
+    let review = review_path(pair, w, dir)?;
+    let target = &review.path;
     ensure!(
-        !dir.join(CHECK).try_exists()? && !attempted(dir)?,
+        !target.join(CHECK).try_exists()? && !attempted(target)?,
         "already reviewed or attempted; no retries"
     );
-    let (sha, d, records) = draft(w, dir, &inventory(pair, w, dir)?)?;
+    let (sha, d, records) = review.read(w)?;
     let req = prepare(w, dir, &sha, &d, &records, reviewer, reviewer == "opus")?;
+    let dir = target;
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
@@ -183,13 +186,14 @@ struct Assessment {
     checked: BTreeSet<usize>,
 }
 
-pub(super) fn replay(
+fn bound_response(
     w: &Window,
+    root: &Path,
     dir: &Path,
     sha: &str,
     d: &Draft,
     records: &Entries,
-) -> Result<(Check, Value)> {
+) -> Result<(Request, Value, Value)> {
     ensure!(
         !dir.join(FAILED).try_exists()?,
         "failed source check; owner review required"
@@ -200,7 +204,7 @@ pub(super) fn replay(
     let b = &start["binding"];
     let req = prepare(
         w,
-        dir,
+        root,
         sha,
         d,
         records,
@@ -217,7 +221,46 @@ pub(super) fn replay(
             && msg["model"] == b["model"],
         "stale or mismatched independent source check"
     );
-    let mut response: Response = serde_json::from_value(transport::result(msg)?)?;
+    let result = transport::result(msg)?;
+    Ok((req, receipt, result))
+}
+
+pub(super) fn disputed(
+    w: &Window,
+    root: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+) -> Result<(Value, String)> {
+    let (req, receipt, result) = bound_response(w, root, root, sha, d, records)?;
+    ensure!(
+        result["issues"]
+            .as_array()
+            .is_some_and(|issues| !issues.is_empty()
+                && issues
+                    .iter()
+                    .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))),
+        "correction requires an explicit source dispute"
+    );
+    let contributor = format!(
+        "{}/{}",
+        req.binding["provider"].as_str().unwrap(),
+        req.binding["model"].as_str().unwrap()
+    );
+    Ok((receipt, contributor))
+}
+
+pub(super) fn replay(
+    w: &Window,
+    root: &Path,
+    dir: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+) -> Result<(Check, Value)> {
+    let (req, receipt, result) = bound_response(w, root, dir, sha, d, records)?;
+    let b = &receipt["start"]["binding"];
+    let mut response: Response = serde_json::from_value(result)?;
     ensure!(
         response.issues.is_empty(),
         "source dispute or omission; owner review required"
