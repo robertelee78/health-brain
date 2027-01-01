@@ -278,7 +278,30 @@ impl Claim {
                 )
             }) || words
                 .iter()
-                .any(|w| matches!(*w, "shows" | "exhibits" | "lacks" | "causes" | "has"));
+                .any(|w| matches!(*w, "shows" | "exhibits" | "lacks" | "causes" | "has"))
+                || prospective
+                    && !inverse
+                    && (words.ends_with(&["developed", "with"])
+                        || words.as_slice() == ["without"]
+                        || inherited.is_some()
+                            && (words.iter().any(|w| {
+                                matches!(
+                                    *w,
+                                    "feel"
+                                        | "feels"
+                                        | "felt"
+                                        | "experience"
+                                        | "experiences"
+                                        | "have"
+                                )
+                            }) || matches!(
+                                words.first(),
+                                Some(&"is" | &"are" | &"was" | &"were")
+                            ) && self.qualifiers.iter().any(|q| {
+                                q.detail == Detail::Degree
+                                    && q.target == Target::Object
+                                    && q.evidence.iter().all(|e| covers(p, &e.unit, e.span))
+                            })));
             // “A characteristic sign of Y is X” has both roles after the connector.
             if inverse
                 && self
@@ -414,8 +437,38 @@ impl Claim {
             {
                 continue;
             }
+            // A new auxiliary or negative preposition can open a second
+            // assertion. Do not transfer it back onto a completed first one.
+            // An explicit sentence-wide case frequency still governs both.
+            let coordinated =
+                prospective && matches!(self.relation, Relation::Sign | Relation::Progression);
+            if coordinated
+                && span.start > p.span.end
+                && matches!(
+                    detail,
+                    Detail::Modality(_) | Detail::Polarity(Polarity::Negative)
+                )
+                && self
+                    .object
+                    .iter()
+                    .all(|e| local(e) && e.span.end <= span.start)
+                && lower
+                    .chars()
+                    .take(span.start - sentence.start)
+                    .collect::<String>()
+                    .ends_with(" and ")
+                && matches!(token, "may" | "might" | "must" | "without")
+            {
+                continue;
+            }
+            let shared = coordinated
+                && frequency == Some(span.start)
+                && !lower.contains(" but ")
+                && !lower.contains(" whereas ")
+                && !lower.contains(" or ")
+                && inherited.is_some();
             ensure!(
-                detail == Detail::Exception || governed(span),
+                detail == Detail::Exception || shared || governed(span),
                 "ambiguous qualifier attachment needs review"
             );
             let mut hit = false;
@@ -501,48 +554,54 @@ impl Claim {
             // Independent review instead checks a disposition for each piece.
             // A complete, locally re-stated assertion need not make unrelated
             // siblings parse as signs of the same article title.
+            let closed_left = left > 0
+                || index == 0
+                || source
+                    .quote(unit.pieces[index - 1].span)?
+                    .trim_end()
+                    .ends_with(['.', '!', '?']);
+            let closed_right = text.chars().nth(right) == Some('.');
             let self_contained = prospective
-                && left == 0
-                && text
-                    .chars()
-                    .skip(right)
-                    .filter(|c| !c.is_whitespace())
-                    .eq(['.'])
-                && self.subject.iter().chain(&self.object).all(local)
-                && self
-                    .subject
-                    .iter()
-                    .chain(&self.object)
-                    .map(|e| e.span.start)
-                    .min()
-                    == Some(sentence.start)
-                && self
-                    .subject
-                    .iter()
-                    .chain(&self.object)
-                    .map(|e| e.span.end)
-                    .max()
-                    == Some(sentence.end)
-                && (index == 0
-                    || source
-                        .quote(unit.pieces[index - 1].span)?
-                        .trim_end()
-                        .ends_with(['.', '!', '?']))
-                && match unit.pieces.get(index + 1) {
-                    None => true,
-                    Some(next) => {
-                        let next = source.quote(next.span)?.to_ascii_lowercase();
-                        let first = next
-                            .split(['.', '!', '?'])
-                            .next()
+                && closed_left
+                && closed_right
+                && self.object.iter().all(local)
+                && self.subject.iter().all(|e| {
+                    local(e)
+                        || (e.unit == p.unit
+                            && e.span.scan == piece.span.scan
+                            && e.span.start >= piece.span.start
+                            && e.span.end <= sentence.start
+                            && inherited.is_some_and(|q| {
+                                q.evidence
+                                    .iter()
+                                    .any(|proof| covers(proof, &e.unit, e.span))
+                            }))
+                })
+                && {
+                    let suffix: String = text.chars().skip(right + 1).collect();
+                    let next = if suffix.trim().is_empty() {
+                        unit.pieces
+                            .get(index + 1)
+                            .map(|piece| source.quote(piece.span))
+                            .transpose()?
                             .unwrap_or_default()
-                            .trim();
-                        Self::clear_scope(first)
-                            && !first.is_empty()
-                            && !first
-                                .split(|c: char| !c.is_alphabetic())
-                                .any(|word| cue(word).is_some())
-                    }
+                    } else {
+                        suffix
+                    };
+                    let next = next.trim_start().to_ascii_lowercase();
+                    // Standalone modifiers are not independent assertions.
+                    next.is_empty()
+                        || next.split(['.', '!', '?']).next().is_some_and(|first| {
+                            Self::clear_scope(first)
+                                && first.split_whitespace().count() > 1
+                                && !first
+                                    .split(|c: char| !c.is_alphabetic())
+                                    .next()
+                                    .is_some_and(|word| {
+                                        cue(word).is_some()
+                                            || matches!(word, "only" | "if" | "when" | "but")
+                                    })
+                        })
                 };
             if !self_contained {
                 crate::graph::shadow::check_continuation(source, unit, self)?;
