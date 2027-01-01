@@ -705,7 +705,10 @@ mod tests {
         };
         assert!(c.check_source_review(&source).is_err());
         c.qualifiers[0].evidence = cite("most frequent")?;
+        assert!(c.check_source_review(&source).is_err());
+        c.qualifiers[0].detail = Detail::Degree;
         c.check_source_review(&source)?;
+        c.qualifiers[0].detail = cue("frequent").unwrap();
         c.relation = Relation::Sign;
         let at = text.rfind('X').unwrap();
         c.subject = source.anchor(&u, at..at + 1)?;
@@ -715,6 +718,51 @@ mod tests {
         c.check_source_review(&source)?;
         c.qualifiers.clear();
         assert!(c.check_source_review(&source).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_hedged_rank_is_not_a_hedged_cause_or_an_absolute_rate() -> Result<()> {
+        for rank in [
+            "perhaps the most frequent",
+            "probably the least frequent",
+            "possibly more frequent",
+        ] {
+            let text = format!("É. But {rank} of the causes of X is Y.");
+            let (source, unit) = fixture(&text, "text", "X")?;
+            let cite = |s: &str| {
+                let start = text.find(s).unwrap();
+                source.anchor(&unit, start..start + s.len())
+            };
+            let mut c = Claim {
+                subject: cite("X")?,
+                predicate: cite("causes of")?,
+                relation: Relation::AttributedCause,
+                object: cite("Y")?,
+                qualifiers: vec![Qualifier {
+                    target: Target::Relation,
+                    detail: Detail::Degree,
+                    evidence: cite(rank)?,
+                }],
+            };
+            c.check_source_review(&source)?;
+            c.qualifiers[0].target = Target::Object;
+            assert!(c.check_source_review(&source).is_err());
+            c.qualifiers[0].target = Target::Relation;
+            let (hedge, rest) = rank.split_once(' ').unwrap();
+            c.qualifiers[0].evidence = cite(rest)?;
+            assert!(c.check_source_review(&source).is_err());
+            c.qualifiers[0].evidence = cite(rank)?;
+            c.qualifiers.push(Qualifier {
+                target: Target::Relation,
+                detail: Detail::Modality(crate::graph::claims::Modality::Uncertain),
+                evidence: cite(hedge)?,
+            });
+            assert!(c.check_source_review(&source).is_err());
+            c.qualifiers[0].detail = cue("frequent").unwrap();
+            c.qualifiers[0].evidence = cite(rest.trim_start_matches("the "))?;
+            assert!(c.check_source_review(&source).is_err());
+        }
         Ok(())
     }
 

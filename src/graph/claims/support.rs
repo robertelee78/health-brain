@@ -31,6 +31,26 @@ pub(in crate::graph) fn cue(word: &str) -> Option<Detail> {
     })
 }
 
+// Ranking among alternatives says nothing about absolute prevalence.
+// Keep a local hedge inside the literal degree, not on the assertion.
+// Byte offsets here are into ASCII-lowercased text, never source offsets.
+fn rank_start(before: &str) -> Option<usize> {
+    let mut words = before.split_whitespace().rev();
+    let rank = words.next()?;
+    if !matches!(rank, "most" | "least" | "more" | "less") {
+        return None;
+    }
+    let mut first = rank;
+    let mut prior = words.next();
+    if prior == Some("the") {
+        prior = words.next();
+    }
+    if let Some(hedge @ ("perhaps" | "probably" | "possibly")) = prior {
+        first = hedge;
+    }
+    before.rfind(first)
+}
+
 impl Claim {
     pub(in crate::graph) fn clear_scope(lower: &str) -> bool {
         ![
@@ -411,6 +431,17 @@ impl Claim {
                 end: at + token.chars().count(),
             };
             at += part.chars().count();
+            // An auxiliary within the degree will be checked with the
+            // complete rank at "frequent", not as a second assertion.
+            if prospective
+                && (token.eq_ignore_ascii_case("probably")
+                    || token.eq_ignore_ascii_case("possibly"))
+                && let Some((before, after)) = lower[preceding.len()..].split_once("frequent")
+                && !after.starts_with(char::is_alphabetic)
+                && rank_start(before) == Some(0)
+            {
+                continue;
+            }
             let (span, detail) = if frequency == Some(span.start) {
                 (
                     Slice {
@@ -421,16 +452,14 @@ impl Claim {
                 )
             } else if prospective
                 && token.eq_ignore_ascii_case("frequent")
-                && preceding
-                    .strip_suffix("most ")
-                    .is_some_and(|before| !before.ends_with(char::is_alphabetic))
+                && let Some(start) = rank_start(preceding)
             {
                 (
                     Slice {
-                        start: span.start - 5,
+                        start: sentence.start + preceding[..start].chars().count(),
                         ..span
                     },
-                    Detail::Frequency(Frequency::Frequent),
+                    Detail::Degree,
                 )
             } else if let Some(detail) = cue(&token.to_ascii_lowercase()) {
                 (span, detail)
@@ -501,6 +530,17 @@ impl Claim {
                 detail == Detail::Exception || shared || within_subject || governed(span),
                 "ambiguous qualifier attachment needs review"
             );
+            if detail == Detail::Degree {
+                ensure!(
+                    self.qualifiers.iter().all(|q| {
+                        !matches!(q.detail, Detail::Frequency(_) | Detail::Modality(_))
+                            || !q.evidence.iter().any(|e| {
+                                local(e) && e.span.start < span.end && span.start < e.span.end
+                            })
+                    }),
+                    "rank does not establish absolute frequency or hedge the assertion"
+                );
+            }
             let mut hit = false;
             for (idx, q) in self.qualifiers.iter().enumerate() {
                 if q.detail != detail
@@ -518,6 +558,11 @@ impl Claim {
                     );
                 }
                 match detail {
+                    Detail::Degree => ensure!(
+                        !hit && q.target == Target::Relation
+                            && matches!(&q.evidence[..], [e] if e.span == span),
+                        "cite the complete frequency rank and its hedge as one literal degree"
+                    ),
                     Detail::Characteristic => ensure!(
                         self.relation == Relation::Sign
                             && matches!(

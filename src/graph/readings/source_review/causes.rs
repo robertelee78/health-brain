@@ -1,7 +1,7 @@
 //! A colon and a sequence of explicit numbered subheadings carry a
 //! predicate across units. Numbering is not a clinical time sequence.
 use super::*;
-use crate::graph::claims::{Detail, Frequency, Qualifier, Relation, Target};
+use crate::graph::claims::{Detail, Qualifier, Relation, Target};
 
 pub(super) fn candidates(w: &Window) -> Result<BTreeMap<String, Claim>> {
     let target = w.parts["target"].unit;
@@ -84,7 +84,7 @@ pub(super) fn candidates(w: &Window) -> Result<BTreeMap<String, Claim>> {
                     .anchor(child.unit, marker.len()..marker.len() + item.len())?,
                 qualifiers: vec![Qualifier {
                     target: Target::Relation,
-                    detail: Detail::Frequency(Frequency::Frequent),
+                    detail: Detail::Degree,
                     evidence: w
                         .source
                         .anchor(head.unit, base + 4..base + "The most frequent".len())?,
@@ -140,6 +140,7 @@ mod tests {
         assert_eq!(all[id], *c);
         assert_eq!(c.object[0].quote, "Two");
         assert_eq!(c.qualifiers[0].evidence[0].quote, "most frequent");
+        assert_eq!(c.qualifiers[0].detail, Detail::Degree);
         assert!(candidates(&Window::new(&s, &units, 4)?)?.is_empty());
         units.remove(2);
         assert!(candidates(&Window::new(&s, &units, 0)?)?.is_empty());
