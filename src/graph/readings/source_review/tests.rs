@@ -60,6 +60,74 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
 }
 
 #[test]
+fn disputed_omission_requires_changed_records_and_an_independent_new_family() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let author = "openai-codex/gpt-6.3-astra";
+    let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[],"patterns":[],"decisions":{"piece:0":{"disposition":"no_relevant_assertion","evidence":p["pieces"],"rationale":"mistakenly treated as a heading"}}});
+    write(root, DRAFT, &proposal)?;
+    capture(&pair, &w, root, "opus", |provider, model, _, _| {
+        transport::synthetic(
+            provider,
+            model,
+            &json!({"issues":["Missing symptom relationship"],"findings":{}}).to_string(),
+        )
+    })?;
+    assert!(project(&pair, &w, root).is_err());
+    let dispute = plan(&pair, &w, root)?;
+    let path = root.join("correction");
+    fs::create_dir(&path)?;
+    let mut owner = json!({"owner":"editor","decision":"include the symptom","rationale":"explicit symptom in body text","evidence":p["pieces"],"draft_sha256":dispute["draft_sha256"],"receipt_sha256":dispute["disputed_receipt_sha256"]});
+    write(&path, "resolution.json", &owner)?;
+    proposal["binding"] = plan(&pair, &w, root)?["binding"].clone();
+    write(&path, DRAFT, &proposal)?;
+    assert!(plan(&pair, &w, root).is_err());
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.iter().next().unwrap();
+    proposal["claims"] = json!([c]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":[id]});
+    proposal["decisions"]["piece:0"]["rationale"] = json!("explicitly describes symptom");
+    write(&path, DRAFT, &proposal)?;
+    assert!(plan(&pair, &w, root).is_err());
+    proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+    write(&path, DRAFT, &proposal)?;
+    for alias in ["opus", "gpt"] {
+        assert!(
+            capture(&pair, &w, root, alias, |_, _, _, _| panic!(
+                "not independent"
+            ))
+            .is_err()
+        );
+    }
+    capture(&pair, &w, root, "glm", |provider, model, prompt, _| {
+        assert!(!prompt.contains("Missing symptom relationship"));
+        let data: Value = serde_json::from_str(prompt)?;
+        let mut findings = json!({});
+        for (k, spans) in data["spans"].as_object().unwrap() {
+            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":(0..spans.as_array().unwrap().len()).collect::<Vec<_>>()});
+        }
+        transport::synthetic(
+            provider,
+            model,
+            &json!({"issues":[],"findings":findings}).to_string(),
+        )
+    })?;
+    let (proof, actual) = project(&pair, &w, root)?;
+    assert_eq!(actual, entries);
+    assert_eq!(proof.audit["correction_of"]["resolution"], owner);
+    assert!(capture(&pair, &w, root, "glm", |_, _, _, _| panic!("retry")).is_err());
+    owner["receipt_sha256"] = json!("different");
+    write(&path, "resolution.json", &owner)?;
+    assert!(project(&pair, &w, root).is_err());
+    Ok(())
+}
+
+#[test]
 fn unscoped_label_can_be_reviewed_but_never_supplies_an_assertion() -> Result<()> {
     let s = fixture()?;
     s.db.execute("UPDATE page SET body='HEART.'", [])?;

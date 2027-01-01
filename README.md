@@ -444,6 +444,16 @@ A started check cannot be retried. Replay without `--verify-source`.
 Missing findings, conflicting identities or reported omissions block
 closure. Send substantive disputes and the audit sample to the owner.
 Model-verified evidence is reported separately from human adjudication.
+
+For an explicit source dispute, keep the original files intact. After the
+owner decides, use `--source-plan` to obtain `draft_sha256` and
+`disputed_receipt_sha256`. Record these as `draft_sha256` and `receipt_sha256`
+in `correction/resolution.json` alongside `owner`, `decision`, `rationale`
+and cited `evidence`. Run `--source-plan` for the new binding. Put the changed
+`source-draft.json` in `correction/`, including prior contributors and the
+disputing reviewer as contributors. The corrected records require their own
+independent check. Retries, nested corrections and rationale-only edits
+cannot clear a dispute.
 New Opus source checks use Anthropic's native JSON schema with a single
 isolated OMP request hook and no provider tools. Missing or repeated hook
 execution blocks approval. Other review providers use plain JSON followed
