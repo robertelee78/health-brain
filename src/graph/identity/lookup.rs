@@ -238,7 +238,8 @@ struct Action<'a> {
 struct Hit<'a> {
     evidence_revision: &'a str,
     id: &'a str,
-    position: Position,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<Position>,
     role: &'static str,
     matched_by: &'static str,
     claim: &'a Claim,
@@ -319,7 +320,7 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     let mut direct = BTreeSet::new();
     let mut selected = BTreeSet::new();
-    let mut endpoints = Vec::new();
+    let mut claims = Vec::new();
     let mut restrictions = Attachments::new();
     for rev in &report.snapshot {
         for (id, claim) in &report.editions[rev].claims {
@@ -331,7 +332,7 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
                         .insert(id.as_str(), claim);
                 }
             }
-            for position in [Position::Subject, Position::Object] {
+            let mut endpoint = |position: Position| -> Result<_> {
                 let (spans, role) = position.endpoint(claim);
                 let m = mention(rev, spans)?;
                 let key = index.key(m);
@@ -339,8 +340,10 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
                     direct.insert(m);
                     selected.insert(key);
                 }
-                endpoints.push((rev.as_str(), id.as_str(), claim, position, role, m, key));
-            }
+                Ok((position, role, m, key))
+            };
+            let endpoints = [endpoint(Position::Subject)?, endpoint(Position::Object)?];
+            claims.push((rev.as_str(), id.as_str(), claim, endpoints));
         }
     }
     let mut stack: Vec<_> = selected.iter().copied().collect();
@@ -356,9 +359,9 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
     // Join only an affirmed sign's *condition occurrence* to a care target.
     // No path in the other direction, no join on spelling or common remedy.
     let mut conditions = BTreeMap::<_, Vec<_>>::new();
-    for &(rev, id, claim, _, role, _, key) in &endpoints {
-        if selected.contains(&key)
-            && role == "to_sign"
+    for &(rev, id, claim, [(_, _, _, subject), (_, role, _, object)]) in &claims {
+        if role == "to_sign"
+            && selected.contains(&object)
             && !uncertain(claim)
             && !claim.qualifiers.iter().any(|q| {
                 matches!(
@@ -367,43 +370,57 @@ pub(super) fn search<'a>(report: &'a Report, query: &str) -> Result<Results<'a>>
                 )
             })
         {
-            conditions
-                .entry(index.key(mention(rev, &claim.subject)?))
-                .or_default()
-                .push((rev, id));
+            conditions.entry(subject).or_default().push((rev, id));
         }
     }
-    for (rev, id, claim, position, role, m, key) in endpoints {
-        let mut category = group(role, claim.relation);
-        let mut via_signs = Vec::new();
-        let matched_by = if selected.contains(&key) {
-            if narrower.contains(&key) {
-                "subtype"
-            } else if direct.contains(&m) {
-                "word"
-            } else {
-                "identity"
-            }
-        } else if matches!(category, "illness_care" | "care_subjects")
-            && conditions.contains_key(&key)
-        {
-            category = "associated_illness_care";
-            via_signs = conditions[&key].clone();
-            "sign_context"
-        } else {
-            continue;
+    for (rev, id, claim, endpoints) in claims {
+        let mut emit = |category, position, role, matched_by, via_signs| {
+            groups.entry(category).or_default().push(Hit {
+                evidence_revision: rev,
+                id,
+                position,
+                role,
+                matched_by,
+                claim,
+                via_signs,
+                restrictions: restrictions.get(&(rev, id)).cloned().unwrap_or_default(),
+                step_restrictions: step_restrictions(&restrictions, rev, id),
+            });
         };
-        groups.entry(category).or_default().push(Hit {
-            evidence_revision: rev,
-            id,
-            position,
-            role,
-            matched_by,
-            claim,
-            via_signs,
-            restrictions: restrictions.get(&(rev, id)).cloned().unwrap_or_default(),
-            step_restrictions: step_restrictions(&restrictions, rev, id),
-        });
+        let mut returned = false;
+        for (position, role, m, key) in endpoints {
+            let mut category = group(role, claim.relation);
+            let mut via_signs = Vec::new();
+            let matched_by = if selected.contains(&key) {
+                if narrower.contains(&key) {
+                    "subtype"
+                } else if direct.contains(&m) {
+                    "word"
+                } else {
+                    "identity"
+                }
+            } else if matches!(category, "illness_care" | "care_subjects")
+                && conditions.contains_key(&key)
+            {
+                category = "associated_illness_care";
+                via_signs = conditions[&key].clone();
+                "sign_context"
+            } else {
+                continue;
+            };
+            emit(category, Some(position), role, matched_by, via_signs);
+            returned = true;
+        }
+        // Modifiers describe this assertion, not a traversable occurrence.
+        // An applies_to citation identifies another assertion, not a modifier.
+        if !returned
+            && claim
+                .qualifiers
+                .iter()
+                .any(|q| !matches!(q.detail, Detail::AppliesTo(_)) && matches(&q.evidence, &query))
+        {
+            emit("modifiers", None, "modifier", "word", Vec::new());
+        }
     }
     let mut navigation = BTreeMap::new();
     for (id, (a, b)) in &index.links {

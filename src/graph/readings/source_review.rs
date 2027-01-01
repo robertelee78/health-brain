@@ -213,9 +213,34 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
         "stale or anonymous source draft"
     );
     ensure!(
-        plan.obligations.iter().eq(d.decisions.keys()),
+        plan.obligations
+            .iter()
+            .eq(d.decisions.keys().filter(|k| !k.starts_with("entry:"))),
         "missing or extra source dispositions"
     );
+    if d.decisions.keys().any(|k| k.starts_with("entry:")) {
+        let keys = crate::graph::freeze::entry_keys(w.parts["target"].unit, &plan.pieces)?
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        for (key, decision) in d.decisions.iter().filter(|(k, _)| k.starts_with("entry:")) {
+            ensure!(
+                keys.contains(key)
+                    && matches!(
+                        decision.disposition,
+                        Action::NoRelevantAssertion | Action::SourceIndeterminate
+                    ),
+                "invalid reference disposition: {key}"
+            );
+            let [e] = decision.evidence.as_slice() else {
+                anyhow::bail!("one exact reference citation required: {key}");
+            };
+            ensure!(
+                plan.pieces.iter().enumerate().any(|(i, p)| cites(p, e)
+                    && *key == format!("entry:{i}:{}:{}", e.span.start, e.span.end)),
+                "wrong reference citation: {key}"
+            );
+        }
+    }
     if !w.parts["target"].unit.scoped {
         ensure!(
             d.claims.is_empty()
@@ -447,7 +472,9 @@ fn check_decisions(
             }
             Action::Rejected => ensure!(piece.is_none(), "cannot reject a source piece"),
             Action::NoRelevantAssertion => ensure!(
-                piece.is_some_and(|p| !affected.iter().any(|e| cites(p, e))) && expected.is_none(),
+                key.starts_with("entry:")
+                    || (piece.is_some_and(|p| !affected.iter().any(|e| cites(p, e)))
+                        && expected.is_none()),
                 "false empty disposition"
             ),
             Action::SourceIndeterminate => ensure!(
@@ -689,6 +716,10 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let p = &review.plan;
     let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
+    let entries = crate::graph::freeze::entry_keys(w.parts["target"].unit, &p.pieces)?;
+    if !entries.is_empty() {
+        output["entry_keys"] = json!(entries);
+    }
     if !present(dir)? {
         let excluded = p.original.exclusions();
         if !excluded.is_empty() {
@@ -794,20 +825,7 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .values()
         .any(|d| matches!(d.disposition, Action::WithheldDispute))
     {
-        let excluded = p.original.exclusions();
-        let mut spans = Vec::new();
-        for &id in excluded.keys() {
-            crate::graph::cards::collect(&p.original.disputed[id], &mut spans)?;
-        }
-        audit["withheld_dispute"] = json!(excluded);
-        audit["withheld_pieces"] = json!(
-            p.pieces
-                .iter()
-                .enumerate()
-                .filter(|(_, piece)| spans.iter().any(|e| cites(piece, e)))
-                .map(|(i, _)| i)
-                .collect::<Vec<_>>()
-        );
+        audit["withheld_dispute"] = json!(p.original.exclusions());
     }
     if let Some(vocabulary) = p.vocabulary {
         audit["vocabulary_review"] = json!(vocabulary);

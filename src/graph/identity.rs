@@ -731,7 +731,7 @@ pub(crate) struct Args {
 
 #[derive(Default, clap::Args)]
 pub(super) struct Actions {
-    /// Search mounted claim endpoints, including reviewed narrower meanings
+    /// Search claim endpoints and modifiers. Only endpoints follow reviewed links.
     #[arg(long, conflicts_with = "expand")]
     lookup: Option<String>,
     /// Open a single source uncertainty returned by --lookup

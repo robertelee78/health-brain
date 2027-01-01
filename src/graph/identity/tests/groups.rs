@@ -202,6 +202,65 @@ fn no_care_join_for_a_negated_sign_or_identically_spelled_condition() -> Result<
 }
 
 #[test]
+fn reviewed_modifiers_return_one_whole_claim_without_seeding_care() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut f = Fixture::new(
+        dir.path(),
+        "Steam treats Croup which shows severe cough in young children in winter.",
+    )?;
+    let sign = f.review(
+        "Croup",
+        "sign",
+        "shows",
+        "cough",
+        json!([
+            {"target":"object","detail":{"kind":"degree"},"evidence":[f.cite("severe")]},
+            {"target":"claim","detail":{"kind":"population"},"evidence":[f.cite("in young children")]},
+            {"target":"claim","detail":{"kind":"timing"},"evidence":[f.cite("in winter")]}
+        ]),
+    )?;
+    f.review("Steam", "treats_condition", "treats", "Croup", json!([]))?;
+    f.mount()?;
+    let report = run(f.root, &f.input)?;
+    let rev = &f.input["snapshot"][0];
+    // "in" matches two separate modifiers, but still returns the claim once.
+    for query in ["SEVERE", "young children", "in winter", "in"] {
+        let result = serde_json::to_value(lookup::search(&report, query)?)?;
+        assert_eq!(result["navigation"], json!({}));
+        assert_eq!(
+            result["groups"],
+            json!({"modifiers":[{
+                "evidence_revision":rev,"id":sign,"role":"modifier","matched_by":"word",
+                "claim":f.input["editions"][0]["reviews"][0]["claim"],"restrictions":{}
+            }]})
+        );
+    }
+    let cases = json!({
+        "registry":crate::graph::registry::pin(),"snapshot":[rev],"link_revision":report.link_revision,
+        "questions":{
+            "Which assertion mentions this population?":{"query":"young children","unsupported":false,
+                "hits":[{"edition":rev,"group":"modifiers","role":"modifier","claim":sign,
+                    "via_signs":[],"attachments":[]}],"uncertainties":[]},
+            "Do separate modifiers supply a phrase?":{"query":"children in winter",
+                "unsupported":true,"hits":[],"uncertainties":[]}
+        }
+    });
+    let input = f.root.join("identity.json");
+    let paths = f.root.join("paths.json");
+    let bytes = serde_json::to_vec(&cases)?;
+    std::fs::write(&input, serde_json::to_vec(&f.input)?)?;
+    std::fs::write(&paths, &bytes)?;
+    crate::graph::identity::run(Args {
+        input,
+        actions: Actions {
+            check_paths: Some(paths),
+            case_sha256: Some(crate::graph::readings::digest(&bytes)),
+            ..Actions::default()
+        },
+    })
+}
+
+#[test]
 fn partial_lookup_does_not_assert_a_sequence() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut f = Fixture::new(dir.path(), "Croup shows cough. Croup presents with fever.")?;
@@ -345,8 +404,16 @@ fn grouped_roles_preserve_direction_citations_restrictions_and_hidden_uncertaint
         direct["restrictions"][&warning]["object"][0],
         f.cite("children")
     );
+    let adults = f.lookup("adults")?;
+    let modifier = &adults["groups"]["modifiers"][0];
+    assert_eq!(modifier["id"], relief);
+    assert_eq!(modifier["restrictions"], direct["restrictions"]);
+    assert_eq!(adults["navigation"], json!({}));
+    assert!(!adults.to_string().contains(&treats));
+    let syrup = f.lookup("Syrup")?;
+    assert!(syrup["groups"].get("modifiers").is_none());
+    assert!(!syrup.to_string().contains(&treats));
     assert!(!f.lookup("Croup")?.to_string().contains(&relief));
-    assert!(!f.lookup("Syrup")?.to_string().contains(&treats));
     assert!(!f.lookup("Steam")?.to_string().contains(&relief));
     assert!(!result.to_string().contains("illegible"));
     assert!(!result.to_string().contains("torn page"));

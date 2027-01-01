@@ -152,11 +152,12 @@ pub(super) fn approved(
             }
             continue;
         }
-        ensure!(
-            readings::has_source_review(&args.ledger, &u.id)?,
-            "audit needs independent review: {}",
-            u.id
-        );
+        if !readings::has_source_review(&args.ledger, &u.id)? {
+            ensure!(!required, "audit needs independent review: {}", u.id);
+            // Never grant a rule pass over a partial ledger. Normal replay
+            // must verify an exclusion or reject the rebuild.
+            continue;
+        }
         let (proof, entries) = readings::replay(source, units, i, &args.ledger, deps, None)?;
         ensure!(
             proof.audit["method"] == readings::SOURCE_METHOD,

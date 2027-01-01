@@ -1,13 +1,20 @@
 //! Remove affected assertions before either direction of lookup can see them.
 //! The private proof retains the original decisions; projection never rewrites them.
 use super::*;
-use crate::graph::cards;
+use crate::{anchors::Slice, graph::cards};
+
+fn overlaps(a: Slice, b: Slice) -> bool {
+    a.scan == b.scan && a.start < b.end && b.start < a.end
+}
 
 pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
     let mut scope = BTreeSet::new();
     let mut candidates = BTreeSet::new();
     let mut dependencies = BTreeSet::new();
     let mut broad = BTreeSet::new();
+    // Index by cited unit, not the unit owning the two readings. A governing
+    // restriction may be printed in another unit, even on a different scan.
+    let mut conflicts = BTreeMap::<String, Vec<(&String, Slice, &str)>>::new();
     for u in units {
         let Some(proof) = m.reviews.get(&u.id) else {
             continue;
@@ -16,6 +23,22 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
             continue;
         };
         candidates.extend(ids.keys());
+        for (id, reason) in ids {
+            let reason = reason.as_str().context("missing conflict reason")?;
+            let mut cited = Vec::new();
+            cards::collect(&proof.audit["original"]["disputed"][id], &mut cited)?;
+            for e in cited {
+                ensure!(
+                    m.reviews.contains_key(&e.unit),
+                    "unreviewed conflict scope: {}",
+                    e.unit
+                );
+                conflicts
+                    .entry(e.unit)
+                    .or_default()
+                    .push((&u.id, e.span, reason));
+            }
+        }
         if proof.audit["method"] != readings::WITHHELD {
             // Mixed units have independent findings for the retained records
             // and exact conflict scope. Never erase the whole reviewed unit.
@@ -44,6 +67,16 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         return Ok(());
     }
     for u in units {
+        if let Some(spans) = conflicts.get(&u.id) {
+            let notices = m.disputed_pieces.entry(u.id.clone()).or_default();
+            for (i, piece) in u.pieces.iter().enumerate() {
+                for &(_, span, reason) in spans {
+                    if overlaps(piece.span, span) {
+                        notices.entry(i).or_default().insert(reason.into());
+                    }
+                }
+            }
+        }
         if u.path.get(..2).is_some_and(|path| broad.contains(path)) {
             ensure!(
                 m.reviews.contains_key(&u.id),
@@ -68,6 +101,15 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         if candidates.contains(id)
             || r.requires.iter().any(|k| candidates.contains(k))
             || evidence.iter().any(|e| scope.contains(e.unit.as_str()))
+            || evidence.iter().any(|e| {
+                conflicts.get(&e.unit).is_some_and(|spans| {
+                    spans.iter().any(|&(owner, span, _)| {
+                        // Same-review neighbors already passed the predicate and
+                        // qualification checks. Other reviews cannot inherit them.
+                        !r.proofs.contains_key(owner) && overlaps(e.span, span)
+                    })
+                })
+            })
             || r.proofs.keys().any(|unit| {
                 scope.contains(unit.as_str())
                     || m.reviews[unit]

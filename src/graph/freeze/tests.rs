@@ -91,6 +91,24 @@ fn held_out_and_disjoint_sample_gate_every_unreviewed_rule_use() -> Result<()> {
                 2
             );
             projection::mount(&s, snap)?;
+            let (i, name) = names
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(_, n)| !plan.sample.contains(**n))
+                .unwrap();
+            let claim = answer(
+                json!({"relation":"sign","from_condition":cite(name,1),"to_sign":cite("Fever",1)}),
+                "is a symptom of",
+            );
+            let empty = json!({"reason":"no_relevant_assertion","none":true,"claims":[],"flags":[],"changes":[],"patterns":[]});
+            readings::first_readings(&s, ledger.path(), i, [&claim, &empty])?;
+            let snap = rebuild(&s, &request)?;
+            assert_eq!(
+                snap.manifest.reviews[*name].audit["method"],
+                readings::WITHHELD
+            );
+            assert!(!snap.manifest.index["from_condition"].contains_key(*name));
             request.audit.audit_sha256 = Some("changed".into());
             assert!(rebuild(&s, &request).is_err());
         }
@@ -332,7 +350,7 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
         json!({"draft_sha256":ready["draft_sha256"],"reviewer":"B","findings":findings})
             .to_string(),
     )?;
-    let snap = rebuild(&s, &req)?;
+    let mut snap = rebuild(&s, &req)?;
     assert!(snap.manifest.records.contains_key(id));
     assert_eq!(snap.manifest.records.len(), 2);
     assert_eq!(
@@ -350,6 +368,38 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
         .run(&s, &snap)?["matches"][0]["disposition"],
         "withheld_dispute"
     );
+    // Exercise projection separately from reader validation: a continuation
+    // overlaps B's predicate, but must not erase the reviewed neighbor in A.
+    let m = &mut snap.manifest;
+    let key = disputes.keys().next().unwrap();
+    let pair = m.reviews.get_mut("a").unwrap().audit["original"]["disputed"][key]
+        .as_array_mut()
+        .unwrap();
+    let reading = pair.iter_mut().find(|c| !c.is_null()).unwrap();
+    reading["qualifiers"] = json!([{"evidence":[{"unit":"b","revision":"source","quote":"results","span":{"scan":2,"start":2,"end":9}}]}]);
+    withholding::apply(m, &s.units()?)?;
+    assert!(m.records.contains_key(id));
+    assert!(!m.index.contains_key("to_result"));
+    assert_eq!(m.withheld_dependents.len(), 1);
+    m.reviews.get_mut("b").unwrap().audit["decisions"]["piece:0"]["disposition"] =
+        json!("no_relevant_assertion");
+    snap.evidence_revision = revision(m)?;
+    for term in ["Then Z", "results"] {
+        let matches = discovery::Options {
+            source_search: Some(term.into()),
+            ..Default::default()
+        }
+        .run(&s, &snap)?;
+        let hit = &matches["matches"][0];
+        assert_eq!(hit["disposition"], "withheld_dispute");
+        let detail = discovery::Options {
+            source_piece: Some(hit["source_piece"].as_str().unwrap().into()),
+            ..Default::default()
+        }
+        .run(&s, &snap)?;
+        assert_eq!(detail["reasons"], json!(["qualifier"]));
+        assert!(detail["quote"].as_str().unwrap().contains(term));
+    }
     Ok(())
 }
 
@@ -574,6 +624,7 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
         withheld_dependents: BTreeSet::new(),
+        disputed_pieces: BTreeMap::new(),
         index: BTreeMap::new(),
     };
     for (i, id, answer) in [(0, "a", sequence()), (1, "b", outcome())] {
@@ -610,6 +661,7 @@ fn historical_registry_reuses_only_unchanged_meanings_without_repinning() -> Res
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
         withheld_dependents: BTreeSet::new(),
+        disputed_pieces: BTreeMap::new(),
         index: BTreeMap::new(),
     };
     current.insert("b", stable, entries)?;

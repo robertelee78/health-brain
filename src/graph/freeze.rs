@@ -155,6 +155,8 @@ struct Manifest {
     records: BTreeMap<String, Record>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     withheld_dependents: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    disputed_pieces: BTreeMap<String, BTreeMap<usize, BTreeSet<String>>>,
     // Registry endpoint role -> cited unit -> ordered record IDs.
     index: Index,
 }
@@ -332,6 +334,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
         reviews: BTreeMap::new(),
         records: BTreeMap::new(),
         withheld_dependents: BTreeSet::new(),
+        disputed_pieces: BTreeMap::new(),
         index: BTreeMap::new(),
     };
     let mut rules = audit::approved(source, &units, &manifest.dependencies, args)?;
@@ -412,6 +415,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
         }
     }
     withholding::apply(&mut manifest, &units)?;
+    coverage::require_entries(source, &units, &manifest)?;
     for (id, record) in &manifest.records {
         for key in &record.requires {
             ensure!(
@@ -434,6 +438,7 @@ fn rebuild(source: &Source, args: &Args) -> Result<Snapshot> {
 }
 
 mod coverage;
+pub(super) use coverage::entry_keys;
 mod discovery;
 mod projection;
 

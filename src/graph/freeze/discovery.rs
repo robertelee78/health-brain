@@ -84,11 +84,12 @@ impl Options {
                         .filter_map(Value::as_str)
                         .any(|id| snapshot.manifest.withheld_dependents.contains(id))
                 };
-                let disputed = a["method"] == readings::WITHHELD
-                    || a["withheld_pieces"]
-                        .as_array()
-                        .is_some_and(|pieces| pieces.iter().any(|p| p.as_u64() == Some(i as u64)));
-                let disposition = if disputed {
+                let reasons = snapshot
+                    .manifest
+                    .disputed_pieces
+                    .get(&unit.id)
+                    .and_then(|p| p.get(&i));
+                let disposition = if reasons.is_some() {
                     "withheld_dispute"
                 } else if a["method"] == audit::METHOD {
                     let entries = a["verified"]
@@ -118,15 +119,8 @@ impl Options {
                 if self.source_piece.is_some() {
                     let mut result = json!({"evidence_revision":revision,"source_revision":source.revision,"citation":hit,"quote":quote,"kind":"source_text"});
                     if disposition == "withheld_dispute" {
-                        result["reasons"] = if disputed {
-                            json!(
-                                a["withheld_dispute"]
-                                    .as_object()
-                                    .context("missing conflicts")?
-                                    .values()
-                                    .filter_map(Value::as_str)
-                                    .collect::<BTreeSet<_>>()
-                            )
+                        result["reasons"] = if let Some(reasons) = reasons {
+                            json!(reasons)
                         } else {
                             json!(["dependency"])
                         };

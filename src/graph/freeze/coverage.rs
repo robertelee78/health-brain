@@ -1,6 +1,37 @@
 //! Count admitted records once, not once per reviewer or evidence span.
 //! Failed attempts and abstentions are different from source dispositions.
 use super::*;
+use crate::graph::Evidence;
+
+mod entries;
+
+pub(in crate::graph) fn entry_keys(unit: &Unit, pieces: &[Evidence]) -> Result<Vec<String>> {
+    Ok(entries::inventory(unit, pieces)?
+        .iter()
+        .map(entries::Entry::key)
+        .collect())
+}
+
+// Gate the rebuild itself, not just --coverage. In particular a complete
+// piece review or exclusion is not proof for every entry in a column.
+pub(super) fn require_entries(source: &Source, units: &[Unit], manifest: &Manifest) -> Result<()> {
+    let mut unresolved = Vec::new();
+    for unit in units {
+        if let Some(proof) = manifest.reviews.get(&unit.id) {
+            for entry in entries::account(source, unit, &proof.audit, manifest)? {
+                if entry.unresolved() {
+                    unresolved.push(json!({"unit":unit.id,"key":entry.key(),"span":entry.span,
+                        "passage":unit.pieces[entry.piece].passage}));
+                }
+            }
+        }
+    }
+    if !unresolved.is_empty() {
+        crate::emit(&json!({"source_revision":source.revision,"unresolved_entries":unresolved}))?;
+        anyhow::bail!("unresolved index or glossary entries; no evidence revision issued");
+    }
+    Ok(())
+}
 
 #[derive(Default, Serialize)]
 struct Counts {
@@ -19,6 +50,8 @@ struct Article<'a> {
     empty_pieces: usize,
     no_claim_units: usize,
     model_checked_units: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entries: Option<entries::Summary<'a>>,
     relations: BTreeMap<&'a str, Counts>,
     attempts: BTreeMap<&'a str, usize>,
     residual_attempts: BTreeMap<&'a str, usize>,
@@ -65,6 +98,9 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         article.units += 1;
         article.pieces += u.pieces.len();
         let audit = &proof.audit;
+        for entry in entries::account(source, u, audit, manifest)? {
+            article.entries.get_or_insert_default().add(u, entry);
+        }
         if audit.get("withheld_dispute").is_some() {
             for (id, kind) in audit["withheld_dispute"]
                 .as_object()
@@ -213,6 +249,9 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
             .as_object()
             .context("missing dispositions")?
         {
+            if key.starts_with("entry:") {
+                continue;
+            }
             match item["disposition"].as_str() {
                 Some("no_relevant_assertion") => article.empty_pieces += 1,
                 Some(kind @ ("rejected" | "source_indeterminate")) => {
