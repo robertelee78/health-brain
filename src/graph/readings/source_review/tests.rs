@@ -84,24 +84,74 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
 #[test]
 #[ignore = "explicit subscription-backed synthetic citation check"]
 fn named_citations_glm_source_review() -> Result<()> {
+    use crate::graph::claims::Relation;
     let s = fixture()?;
+    // Different role counts in a single request: four assertions and eight
+    // piece decisions, including four non-assertive illustration labels.
+    let lines = [
+        "Hoarseness is a symptom of croup.",
+        "Thirst is a symptom of fever.",
+        "Sneezing is a symptom of catarrh.",
+        "Wheezing is a symptom of asthma.",
+        "Plate I.",
+        "Plate II.",
+        "Plate III.",
+        "Plate IV.",
+    ];
+    let mut start = 0;
+    let mut pieces = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        pieces.push(json!({"passage":"p","segment":i+1,"span":{"scan":1,"start":start,"end":start+line.len()}}));
+        start += line.len() + 1;
+    }
+    s.db.execute("UPDATE page SET body=?", [lines.join("\n")])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces',json(?))",
+        [json!(pieces).to_string()],
+    )?;
     let units = s.units()?;
     let w = Window::new(&s, &units, 0)?;
     let pair = Pair::new(&w, None)?;
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     let p = plan(&pair, &w, root)?;
-    let entries = Reading::parse(&sign(), &w)?.entries;
-    let (id, c) = entries.first_key_value().unwrap();
+    let mut claims = Vec::new();
+    let mut decisions = json!({});
+    let connector = "is a symptom of";
+    for (i, line) in lines.iter().enumerate() {
+        let mut decision = json!({"disposition":"no_relevant_assertion","evidence":[p["pieces"][i]],"rationale":"illustration number"});
+        if let Some((sign, condition)) = line.split_once(connector) {
+            let start = pieces[i]["span"]["start"].as_u64().unwrap() as usize;
+            let cite = |phrase: &str| {
+                let offset = start + line.find(phrase).unwrap();
+                s.anchor(&units[0], offset..offset + phrase.len())
+            };
+            let c = Claim {
+                subject: cite(condition.trim().trim_end_matches('.'))?,
+                predicate: cite(connector)?,
+                object: cite(sign.trim())?,
+                relation: Relation::Sign,
+                qualifiers: vec![],
+            };
+            decision["disposition"] = json!({"include":[c.validate(&s)?]});
+            decision["rationale"] = json!("explicit sign");
+            claims.push(c);
+        }
+        decisions[format!("piece:{i}")] = decision;
+    }
     let author = "openai-codex/gpt-6.3-astra";
     write(
         root,
         DRAFT,
-        &json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[c],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"explicit sign"}}}),
+        &json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":claims,"patterns":[],"decisions":decisions}),
     )?;
     capture(&pair, &w, root, "glm", transport::review_request)?;
     let (proof, actual) = project(&pair, &w, root)?;
-    assert_eq!(actual, entries);
+    assert_eq!(actual.len(), 4);
+    assert_eq!(
+        proof.audit["check"]["findings"].as_object().unwrap().len(),
+        12
+    );
     assert_eq!(proof.audit["check"]["reviewer"], "zai/glm-5.4");
     Ok(())
 }

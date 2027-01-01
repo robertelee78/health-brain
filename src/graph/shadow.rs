@@ -679,6 +679,12 @@ mod tests {
         let (continued, _) = pages(&[text, "Except in infancy."], "text", "Croup")?;
         c.validate(&continued)?;
         assert!(c.check_support(&continued).is_err());
+        assert!(c.check_source_review(&continued).is_err());
+        let (sibling, _) = pages(&[text, "Fever is a symptom of influenza."], "text", "Croup")?;
+        c.check_source_review(&sibling)?;
+        assert!(c.check_support(&sibling).is_err());
+        let (frequency, _) = pages(&[text, "Sometimes."], "text", "Croup")?;
+        assert!(c.check_source_review(&frequency).is_err());
         Ok(())
     }
 
