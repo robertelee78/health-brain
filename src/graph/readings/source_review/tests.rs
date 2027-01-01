@@ -21,7 +21,13 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
         assert!(!prompt.contains("private editorial rationale"));
         let data: Value = serde_json::from_str(prompt)?;
         for (k, spans) in data["spans"].as_object().unwrap() {
-            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":(0..spans.as_array().unwrap().len()).collect::<Vec<_>>()});
+            let checked: BTreeMap<_, _> = spans
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|key| (key, true))
+                .collect();
+            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":checked});
         }
         transport::synthetic(
             provider,
@@ -40,11 +46,27 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
     wrong["message"]["model"] = json!("other");
     write(root, name, &wrong)?;
     assert!(project(&pair, &w, root).is_err());
+    assert_eq!(
+        findings[id]["checked"],
+        json!({"/subject/0":true,"/predicate/0":true,"/object/0":true})
+    );
     let mut incomplete = findings.clone();
-    incomplete[id]["checked"] = json!([0]);
+    incomplete[id]["checked"]
+        .as_object_mut()
+        .unwrap()
+        .remove("/predicate/0");
+    let mut rejected = findings.clone();
+    rejected[id]["checked"]["/object/0"] = json!(false);
+    let mut numeric = findings.clone();
+    numeric[id]["checked"] = json!([0, 1, 2]);
+    let mut wrong_role = findings.clone();
+    wrong_role[id]["checked"] = json!({"/subject/0":true,"/predicate/0":true,"/object/1":true});
     for response in [
         json!({"issues":["Missing warning"],"findings":findings}),
         json!({"issues":[],"findings":incomplete}),
+        json!({"issues":[],"findings":numeric}),
+        json!({"issues":[],"findings":wrong_role}),
+        json!({"issues":[],"findings":rejected}),
         json!({"issues":[],"findings":{}}),
     ] {
         let mut edited = original.clone();
@@ -56,6 +78,31 @@ fn independent_model_replay_requires_actual_family_and_every_source_finding() ->
     proposal["decisions"]["piece:0"]["rationale"] = json!("Changed");
     write(root, DRAFT, &proposal)?;
     assert!(project(&pair, &w, root).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "explicit subscription-backed synthetic citation check"]
+fn named_citations_glm_source_review() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.first_key_value().unwrap();
+    let author = "openai-codex/gpt-6.3-astra";
+    write(
+        root,
+        DRAFT,
+        &json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[c],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"explicit sign"}}}),
+    )?;
+    capture(&pair, &w, root, "glm", transport::review_request)?;
+    let (proof, actual) = project(&pair, &w, root)?;
+    assert_eq!(actual, entries);
+    assert_eq!(proof.audit["check"]["reviewer"], "zai/glm-5.4");
     Ok(())
 }
 
@@ -109,7 +156,13 @@ fn disputed_omission_requires_changed_records_and_an_independent_new_family() ->
         let data: Value = serde_json::from_str(prompt)?;
         let mut findings = json!({});
         for (k, spans) in data["spans"].as_object().unwrap() {
-            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":(0..spans.as_array().unwrap().len()).collect::<Vec<_>>()});
+            let checked: BTreeMap<_, _> = spans
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|key| (key, true))
+                .collect();
+            findings[k] = json!({"supported":true,"entailment":"X is a symptom of Y","qualifications":"No stated restrictions","checked":checked});
         }
         transport::synthetic(
             provider,
