@@ -19,10 +19,16 @@ struct Article<'a> {
     model_checked_units: usize,
     relations: BTreeMap<&'a str, Counts>,
     attempts: BTreeMap<&'a str, usize>,
+    residual_attempts: BTreeMap<&'a str, usize>,
+    residual_pending_support: usize,
     abstentions: BTreeMap<&'a str, usize>,
 }
 
-fn candidate<'a>(original: &'a Value, key: &str) -> Option<&'a str> {
+fn candidate<'a>(audit: &'a Value, key: &str) -> Option<&'a str> {
+    if let Some(row) = key.strip_prefix("extraction:claims:") {
+        return audit["extraction"]["reading"]["claims"][row.parse::<usize>().ok()?]["edge"]["relation"].as_str();
+    }
+    let original = &audit["original"];
     if let Some(r) = original["verified"][key]["relation"].as_str() {
         return Some(r);
     }
@@ -89,6 +95,23 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
                 *article.abstentions.entry(reason).or_default() += 1;
             }
         }
+        if let Some(extraction) = audit.get("extraction") {
+            let inspection = &extraction["inspection"];
+            let status = inspection["status"]
+                .as_str()
+                .context("missing residual inspection")?;
+            *article.residual_attempts.entry(status).or_default() += 1;
+            article.residual_pending_support += inspection["pending_support"]
+                .as_object()
+                .map_or(0, |rows| rows.len());
+            let reading = &extraction["reading"];
+            if status == "anchored" && reading["none"] == true {
+                let reason = reading["reason"]
+                    .as_str()
+                    .context("missing abstention reason")?;
+                *article.abstentions.entry(reason).or_default() += 1;
+            }
+        }
         let model = audit.get("model_verification").is_some();
         article.model_checked_units += usize::from(model);
         let entries = audit[if model {
@@ -127,7 +150,7 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
             match item["disposition"].as_str() {
                 Some("no_relevant_assertion") => article.empty_pieces += 1,
                 Some(kind @ ("rejected" | "source_indeterminate")) => {
-                    let label = candidate(original, key).unwrap_or("unclassified");
+                    let label = candidate(audit, key).unwrap_or("unclassified");
                     let counts = article.relations.entry(label).or_default();
                     if kind == "rejected" {
                         counts.rejected += 1;

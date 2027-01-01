@@ -135,6 +135,37 @@ fn args(ledger: &Path) -> Args {
 }
 
 #[test]
+fn coverage_separates_residual_proposals_from_reviewed_claims_and_abstentions() -> Result<()> {
+    let source = source()?;
+    source.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article',key))",
+        [],
+    )?;
+    let dir = tempfile::tempdir()?;
+    let ledger = dir.path();
+    readings::source_fixture(&source, ledger, 0, &sequence())?;
+    readings::source_fixture(&source, ledger, 1, &outcome())?;
+    let mut request = args(ledger);
+    request.unit.clear();
+    request.edition = true;
+    let mut snapshot = rebuild(&source, &request)?;
+    let mut audits = snapshot.manifest.reviews.values_mut().map(|p| &mut p.audit);
+    let first = audits.next().unwrap();
+    first["extraction"] = json!({"inspection":{"status":"anchored","pending_support":{"one":"ambiguous"}},"reading":{"none":false,"reason":"claims","claims":[{"edge":{"relation":"ingredient"}}]}});
+    first["decisions"]["extraction:claims:0"] = json!({"disposition":"rejected"});
+    audits.next().unwrap()["extraction"] = json!({"inspection":{"status":"anchored"},"reading":{"none":true,"reason":"insufficient_evidence","claims":[]}});
+    let report = coverage::report(&source, &snapshot, true)?;
+    let row = &report["articles"][0]["summary"];
+    assert_eq!(row["residual_attempts"]["anchored"], 2);
+    assert_eq!(row["residual_pending_support"], 1);
+    assert_eq!(row["abstentions"], json!({"insufficient_evidence":1}));
+    assert_eq!(row["relations"]["ingredient"]["rejected"], 1);
+    assert_eq!(row["relations"]["ingredient"]["model_verified"], 0);
+    assert_eq!(row["relations"]["sign"]["human_adjudicated"], 2);
+    Ok(())
+}
+
+#[test]
 fn whole_source_ledger_replays_to_the_same_reviewed_question_paths() -> Result<()> {
     use clap::Parser;
     #[derive(Parser)]
