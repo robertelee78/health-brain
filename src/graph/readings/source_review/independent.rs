@@ -37,6 +37,7 @@ fn prepare(
     d: &Draft,
     records: &Entries,
     reviewer: &str,
+    native: bool,
 ) -> Result<Request> {
     let &(_, provider, model, lineage) = REVIEWERS
         .iter()
@@ -98,11 +99,27 @@ fn prepare(
     }
     let mut properties = serde_json::Map::new();
     for (id, spans) in &citations {
-        properties.insert(id.clone(),object(json!({"supported":{"type":"boolean"},"entailment":{"type":"string"},"qualifications":{"type":"string"},"checked":{"type":"array","items":{"type":"integer","minimum":0,"maximum":spans.len()-1}}})));
+        let index = if native {
+            // Anthropic rejects minimum/maximum. The closed list also
+            // prevents a citation from referring to another record's span.
+            json!({"type":"integer","enum":(0..spans.len()).collect::<Vec<_>>()})
+        } else {
+            json!({"type":"integer","minimum":0,"maximum":spans.len()-1})
+        };
+        properties.insert(id.clone(),object(json!({"supported":{"type":"boolean"},"entailment":{"type":"string"},"qualifications":{"type":"string"},"checked":{"type":"array","items":index}})));
     }
     let schema=object(json!({"issues":{"type":"array","items":{"type":"string"}},"findings":object(Value::Object(properties))})).to_string();
     let prompt=json!({"instructions":RULES,"article":w.context(),"definitions":registry::DEFINITIONS,"original_proposals":originals,"records":records,"decisions":decisions,"spans":citations}).to_string();
-    let binding = json!({"method":METHOD,"reviewer":reviewer,"provider":provider,"model":model,"family":lineage,"contributors":families,"draft_sha256":sha,"context":d.binding,"request":digest(&serde_json::to_vec(&(&prompt,&schema,transport::policy()))?)});
+    let policy = if native {
+        ensure!(provider == "anthropic", "wrong native schema provider");
+        transport::review_policy()
+    } else {
+        transport::policy()
+    };
+    let mut binding = json!({"method":METHOD,"reviewer":reviewer,"provider":provider,"model":model,"family":lineage,"contributors":families,"draft_sha256":sha,"context":d.binding,"request":digest(&serde_json::to_vec(&(&prompt,&schema,policy))?)});
+    if native {
+        binding["decoder"] = json!("anthropic-output-config:1");
+    }
     Ok(Request {
         binding,
         prompt,
@@ -123,7 +140,7 @@ pub(in crate::graph::readings) fn capture(
         "already reviewed or attempted; no retries"
     );
     let (sha, d, records) = draft(w, dir, &inventory(pair, w, dir)?)?;
-    let req = prepare(w, dir, &sha, &d, &records, reviewer)?;
+    let req = prepare(w, dir, &sha, &d, &records, reviewer, reviewer == "opus")?;
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
@@ -184,6 +201,7 @@ pub(super) fn replay(
         d,
         records,
         b["reviewer"].as_str().context("missing reviewer")?,
+        b.get("decoder").is_some(),
     )?;
     let msg = &receipt["message"];
     ensure!(
