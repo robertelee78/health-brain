@@ -23,7 +23,7 @@ vocabulary!(Modality: Asserted, Possible, Probable, Conditional, Recommended, Re
 vocabulary!(AgeUnit: Day, Week, Month, Year);
 vocabulary!(PatternKind: Combination, Sequence);
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Bound {
     pub(super) number: u32,
@@ -31,7 +31,7 @@ pub(super) struct Bound {
     pub(super) inclusive: bool,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     rename_all = "snake_case",
     tag = "kind",
@@ -64,7 +64,7 @@ pub(super) enum Detail {
     AppliesTo(String),
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Qualifier {
     pub(super) target: Target,
@@ -72,7 +72,7 @@ pub(super) struct Qualifier {
     pub(super) evidence: Vec<Evidence>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Claim {
     pub(super) subject: Vec<Evidence>,

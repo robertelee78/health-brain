@@ -4,6 +4,8 @@ use crate::anchors::Slice;
 use anyhow::{Context, bail};
 mod comparison;
 mod conditions;
+mod prose;
+use prose::Prose;
 
 fn covers(e: &Evidence, unit: &str, s: Slice) -> bool {
     e.unit == unit && e.span.scan == s.scan && e.span.start <= s.start && e.span.end >= s.end
@@ -98,11 +100,31 @@ impl Claim {
         {
             return crate::graph::shadow::check_continuation(source, &unit, self);
         }
+        let view = Prose::read(source, &unit, index, prospective && !continued_sign)?;
+        if view.first != view.last {
+            return view
+                .project(self, &unit)?
+                .check_local(source, &unit, &view, prospective);
+        }
+        self.check_local(source, &unit, &view, prospective)
+    }
+
+    fn check_local(
+        &self,
+        source: &Source,
+        unit: &crate::overlay::Unit,
+        view: &Prose,
+        prospective: bool,
+    ) -> Result<()> {
+        let index = view.first;
+        let piece = &unit.pieces[index];
+        let continued_sign = unit.pieces.len() > 1 && self.relation == Relation::Sign;
+        let p = &self.predicate[0];
         ensure!(
             self.predicate.len() == 1,
             "compound predicate requires scope review"
         );
-        let text = source.quote(piece.span)?;
+        let text = &view.text;
         let before = p.span.start - piece.span.start;
         let after = p.span.end - piece.span.start;
         let left = text
@@ -146,7 +168,7 @@ impl Claim {
         let phrase: String = text.chars().skip(left).take(right - left).collect();
         let lower = phrase.to_ascii_lowercase();
         if self.relation.care_target() || self.relation == Relation::Ingredient {
-            conditions::check(self, source, &unit, index, sentence, &lower)?;
+            conditions::check(self, source, unit, view, sentence, &lower)?;
         }
         ensure!(
             Self::clear_scope(&lower),
@@ -445,7 +467,7 @@ impl Claim {
         }
         let comparison = prospective
             && self.relation == Relation::ExpectedBenefit
-            && comparison::check(self, &text, piece.span, sentence, p)?;
+            && comparison::check(self, text, piece.span, sentence, p)?;
         for (q, hit) in self.qualifiers.iter().zip(matched) {
             match q.detail {
                 Detail::Characteristic
@@ -523,7 +545,7 @@ impl Claim {
                     }
                 };
             if !self_contained {
-                crate::graph::shadow::check_continuation(source, &unit, self)?;
+                crate::graph::shadow::check_continuation(source, unit, self)?;
             }
         }
         Ok(())
