@@ -230,10 +230,42 @@ impl Claim {
                     && b.span.start < a.span.end)),
             "overlapping roles"
         );
-        if matches!(
-            self.relation,
-            Relation::TreatsCondition | Relation::RelievesSymptom
-        ) {
+        // In a treatment section the condition can be stated before several
+        // separate recommendations. Require both its earlier occurrence and
+        // a local treatment predicate; the heading alone supplies neither.
+        let inherited_treatment = prospective
+            && self.relation == Relation::TreatsCondition
+            && unit.role == "text"
+            && unit
+                .path
+                .last()
+                .is_some_and(|name| name.eq_ignore_ascii_case("treatment"))
+            && inherited.is_some_and(|q| q.target == Target::Object && q.evidence == self.object)
+            && self
+                .object
+                .iter()
+                .all(|e| (e.span.scan, e.span.end) <= (sentence.scan, sentence.start))
+            && self.object.iter().any(|e| {
+                unit.path
+                    .iter()
+                    .skip(1)
+                    .any(|name| name.eq_ignore_ascii_case(&e.quote))
+            })
+            && self.subject.iter().all(local)
+            && ((self.subject.iter().all(|e| e.span.start >= p.span.end)
+                && (matches!(words.last(), Some(&"give" | &"administer" | &"apply"))
+                    || (words.contains(&"medicines")
+                        && words.contains(&"useful")
+                        && words.ends_with(&["are"]))))
+                || (self.subject.iter().all(|e| e.span.end <= p.span.start)
+                    && (words.ends_with(&["be", "administered"])
+                        || words.ends_with(&["be", "given"]))));
+        if !inherited_treatment
+            && matches!(
+                self.relation,
+                Relation::TreatsCondition | Relation::RelievesSymptom
+            )
+        {
             ensure!(
                 unit.role == "text"
                     && ((prospective

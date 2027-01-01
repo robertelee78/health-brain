@@ -553,6 +553,53 @@ mod tests {
     }
 
     #[test]
+    fn named_treatment_requires_an_action_and_an_earlier_condition() -> Result<()> {
+        let text = "Fever is described. The most useful medicines are X and Y. Give Z. A draught may be administered.";
+        let (source, mut u) = fixture(text, "text", "Fever")?;
+        u.path.push("Treatment".into());
+        source.db.execute(
+            "UPDATE evidence SET record=? WHERE kind='unit'",
+            [serde_json::to_string(&u)?],
+        )?;
+        let cite = |s: &str| {
+            let start = text.find(s).unwrap();
+            source.anchor(&u, start..start + s.len())
+        };
+        for (subject, verb) in [
+            ("X and Y", "The most useful medicines are"),
+            ("Z", "Give"),
+            ("A draught", "may be administered"),
+        ] {
+            let mut c = Claim {
+                subject: cite(subject)?,
+                predicate: cite(verb)?,
+                object: cite("Fever")?,
+                relation: Relation::TreatsCondition,
+                qualifiers: vec![Qualifier {
+                    target: Target::Object,
+                    detail: Detail::InheritedScope,
+                    evidence: cite("Fever")?,
+                }],
+            };
+            if verb.contains("may") {
+                c.qualifiers.push(Qualifier {
+                    target: Target::Relation,
+                    detail: cue("may").unwrap(),
+                    evidence: cite("may")?,
+                });
+            }
+            c.check_source_review(&source)?;
+            c.qualifiers[0].target = Target::Subject;
+            assert!(c.check_source_review(&source).is_err());
+            c.qualifiers[0].target = Target::Object;
+            c.object = cite("described")?;
+            c.qualifiers[0].evidence = c.object.clone();
+            assert!(c.check_source_review(&source).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn reviewed_care_keeps_real_anchors_across_every_word_break() -> Result<()> {
         let text = "Heat may relieve severe pain.";
         for (at, _) in text.match_indices(' ') {
