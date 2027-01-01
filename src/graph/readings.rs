@@ -25,6 +25,16 @@ mod replay;
 mod source_review;
 #[cfg(test)]
 pub(super) use replay::{first_readings, fixture};
+#[cfg(test)]
+pub(super) fn mixed_plan(source: &Source, ledger: &Path, i: usize) -> Result<Value> {
+    let units = source.units()?;
+    let w = Window::new(source, &units, i)?;
+    source_review::plan(
+        &Pair::new(&w, None)?,
+        &w,
+        &ledger.join(digest(units[i].id.as_bytes())),
+    )
+}
 pub(super) use replay::{policy, replay};
 pub(crate) use source_review::screen;
 #[cfg(test)]

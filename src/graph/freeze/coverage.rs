@@ -65,8 +65,7 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
         article.units += 1;
         article.pieces += u.pieces.len();
         let audit = &proof.audit;
-        if audit["method"] == readings::WITHHELD {
-            article.no_claim_units += 1;
+        if audit.get("withheld_dispute").is_some() {
             for (id, kind) in audit["withheld_dispute"]
                 .as_object()
                 .context("missing exclusion evidence")?
@@ -78,6 +77,9 @@ pub(super) fn report(source: &Source, snapshot: &Snapshot, edition: bool) -> Res
                     .entry(kind.as_str().context("missing conflict reason")?.into())
                     .or_default() += 1;
             }
+        }
+        if audit["method"] == readings::WITHHELD {
+            article.no_claim_units += 1;
             for reader in audit["original"]["readings"]
                 .as_array()
                 .context("missing original readings")?

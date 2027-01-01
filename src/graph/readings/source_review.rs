@@ -51,6 +51,7 @@ struct Decision {
 #[serde(rename_all = "snake_case")]
 enum Action {
     Include(Vec<String>),
+    WithheldDispute,
     Rejected,
     NoRelevantAssertion,
     SourceIndeterminate,
@@ -337,6 +338,72 @@ fn check_decisions(
     records: &Entries,
     by_piece: &PieceMap<'_>,
 ) -> Result<()> {
+    let withheld = d
+        .decisions
+        .iter()
+        .filter(|(k, v)| {
+            !k.starts_with("piece:") && matches!(v.disposition, Action::WithheldDispute)
+        })
+        .map(|(k, _)| k.as_str())
+        .collect::<BTreeSet<_>>();
+    let mut affected = Vec::new();
+    if !withheld.is_empty() {
+        let conflicts = plan.original.exclusions();
+        ensure!(
+            withheld.iter().copied().eq(conflicts.keys().copied()),
+            "unbound or partial reader conflict"
+        );
+        let mut admitted = Vec::new();
+        for record in records.values() {
+            crate::graph::cards::collect(&record["predicate"], &mut admitted)?;
+        }
+        for &id in &withheld {
+            ensure!(
+                !records.contains_key(id),
+                "withheld candidate cannot be admitted"
+            );
+            let pair = &plan.original.disputed[id];
+            let start = affected.len();
+            crate::graph::cards::collect(pair, &mut affected)?;
+            ensure!(
+                affected[start..]
+                    .iter()
+                    .all(|e| d.decisions[id].evidence.iter().any(|span| cites(span, e))),
+                "missing conflict citation"
+            );
+            // An independently reviewed neighboring assertion can survive. A
+            // shorter predicate or a stripped qualification cannot re-enter.
+            for candidate in pair
+                .as_array()
+                .context("missing reader pair")?
+                .iter()
+                .filter(|v| !v.is_null())
+            {
+                if let Some(predicate) = candidate.get("predicate") {
+                    let mut excluded = Vec::new();
+                    crate::graph::cards::collect(predicate, &mut excluded)?;
+                    ensure!(
+                        !excluded
+                            .iter()
+                            .any(|p| admitted.iter().any(|q| p.unit == q.unit
+                                && p.span.scan == q.span.scan
+                                && p.span.start < q.span.end
+                                && q.span.start < p.span.end)),
+                        "cannot detach disputed qualification"
+                    );
+                } else if let Some(members) = candidate["members"].as_array() {
+                    ensure!(
+                        !records
+                            .values()
+                            .filter_map(|v| v["members"].as_array())
+                            .any(|ids| ids.len() == members.len()
+                                && ids.iter().all(|id| members.contains(id))),
+                        "cannot admit disputed order"
+                    );
+                }
+            }
+        }
+    }
     for (key, decision) in &d.decisions {
         ensure!(
             !decision.rationale.trim().is_empty(),
@@ -369,13 +436,22 @@ fn check_decisions(
                     "incomplete or misplaced piece mapping: {key}"
                 );
             }
+            Action::WithheldDispute => {
+                ensure!(
+                    withheld.contains(key.as_str())
+                        || piece.is_some_and(
+                            |p| expected.is_none() && affected.iter().any(|e| cites(p, e))
+                        ),
+                    "no matching conflict for {key}"
+                )
+            }
             Action::Rejected => ensure!(piece.is_none(), "cannot reject a source piece"),
             Action::NoRelevantAssertion => ensure!(
-                piece.is_some() && expected.is_none(),
+                piece.is_some_and(|p| !affected.iter().any(|e| cites(p, e))) && expected.is_none(),
                 "false empty disposition"
             ),
             Action::SourceIndeterminate => ensure!(
-                expected.is_none(),
+                expected.is_none() && piece.is_none_or(|p| !affected.iter().any(|e| cites(p, e))),
                 "uncertainty cannot authorize an assertion"
             ),
         }
@@ -714,6 +790,25 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .filter_map(|v| v["relation"].as_str().map(str::to_owned))
         .collect();
     let mut audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"contributors":d.contributors,"decisions":d.decisions,"check":check});
+    if d.decisions
+        .values()
+        .any(|d| matches!(d.disposition, Action::WithheldDispute))
+    {
+        let excluded = p.original.exclusions();
+        let mut spans = Vec::new();
+        for &id in excluded.keys() {
+            crate::graph::cards::collect(&p.original.disputed[id], &mut spans)?;
+        }
+        audit["withheld_dispute"] = json!(excluded);
+        audit["withheld_pieces"] = json!(
+            p.pieces
+                .iter()
+                .enumerate()
+                .filter(|(_, piece)| spans.iter().any(|e| cites(piece, e)))
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>()
+        );
+    }
     if let Some(vocabulary) = p.vocabulary {
         audit["vocabulary_review"] = json!(vocabulary);
     }

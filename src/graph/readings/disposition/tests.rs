@@ -29,6 +29,36 @@ fn replay(source: &Source, dir: &Path, answers: [&Value; 2]) -> Result<Compariso
 }
 
 #[test]
+fn exclusions_require_completed_distinct_readings_not_a_boundary_or_a_gap() -> Result<()> {
+    let s = fixture()?;
+    let a = sign();
+    let mut boundary = a.clone();
+    boundary["claims"][0]["predicate"][0]["quote"] = json!("a symptom of");
+    for b in [
+        boundary,
+        none("missing_label"),
+        Value::Null,
+        none("ambiguous_meaning"),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let c = replay(&s, dir.path(), [&a, &b])?;
+        assert!(c.exclusions().is_empty());
+    }
+    let mut inverse = a.clone();
+    inverse["claims"][0]["edge"]["from_condition"][0]["quote"] = json!("X");
+    inverse["claims"][0]["edge"]["to_sign"][0]["quote"] = json!("Y");
+    let dir = tempfile::tempdir()?;
+    let c = replay(&s, dir.path(), [&a, &inverse])?;
+    assert_eq!(c.exclusions().len(), 2);
+    assert!(
+        c.exclusions()
+            .values()
+            .all(|m| *m == withheld::Mismatch::Role)
+    );
+    Ok(())
+}
+
+#[test]
 fn missing_invalid_and_one_sided_are_not_empty() -> Result<()> {
     let source = fixture()?;
     let clean = none("no_relevant_assertion");

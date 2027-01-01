@@ -12,7 +12,13 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         let Some(proof) = m.reviews.get(&u.id) else {
             continue;
         };
+        let Some(ids) = proof.audit["withheld_dispute"].as_object() else {
+            continue;
+        };
+        candidates.extend(ids.keys());
         if proof.audit["method"] != readings::WITHHELD {
+            // Mixed units have independent findings for the retained records
+            // and exact conflict scope. Never erase the whole reviewed unit.
             continue;
         }
         for id in proof.audit["scope"]
@@ -28,12 +34,6 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         }
         dependencies.extend(proof.dependencies.keys());
         let disputed = &proof.audit["original"]["disputed"];
-        candidates.extend(
-            disputed
-                .as_object()
-                .context("missing conflict candidates")?
-                .keys(),
-        );
         let mut spans = Vec::new();
         cards::collect(disputed, &mut spans)?;
         if cards::priority(disputed, &spans) {

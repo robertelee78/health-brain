@@ -273,6 +273,87 @@ fn qualifier_dispute_spans_pages_but_not_an_unrelated_article() -> Result<()> {
 }
 
 #[test]
+fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> Result<()> {
+    let s = source()?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article'))",
+        [],
+    )?;
+    let temp = tempfile::tempdir()?;
+    let ledger = temp.path();
+    let mut left = sequence();
+    left["patterns"] = json!([]);
+    let mut right = left.clone();
+    right["claims"][1]["qualifiers"] = json!([{"kind":"modality","value":"asserted","target":"relation","evidence":cite("is a symptom of",2)}]);
+    readings::first_readings(&s, ledger, 0, [&left, &right])?;
+    readings::source_fixture(&s, ledger, 1, &outcome())?;
+    let dir = ledger.join(digest(b"a"));
+    let mut req = args(ledger);
+    req.edition = true;
+    req.unit.clear();
+    // Two agreeing readers don't make the neighboring claim publishable.
+    assert!(rebuild(&s, &req).is_err());
+    let plan = readings::mixed_plan(&s, ledger, 0)?;
+    let original = &plan["original"];
+    let (id, claim) = original["verified"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .next()
+        .unwrap();
+    let disputes = plan["exclusion_candidates"].as_object().unwrap();
+    assert_eq!(disputes.len(), 2);
+    let mut decisions = json!({});
+    let mut findings = json!({});
+    let evidence = &plan["pieces"];
+    let finding = json!({"supported":true,"entailment":"X is explicitly described; no decision on Z","qualifications":"Only the second predication is disputed","evidence":evidence});
+    findings[id] = finding.clone();
+    for key in plan["obligations"].as_array().unwrap() {
+        let key = key.as_str().unwrap();
+        let action = if disputes.contains_key(key) {
+            json!("withheld_dispute")
+        } else {
+            json!({"include":[id]})
+        };
+        decisions[key] =
+            json!({"disposition":action,"evidence":evidence,"rationale":"Retain X only."});
+        findings[format!("decision:{key}")] = finding.clone();
+    }
+    let mut draft = json!({"binding":plan["binding"],"author":"A","claims":[claim],"patterns":[],"decisions":decisions});
+    let save = |draft: &Value| fs::write(dir.join("source-draft.json"), draft.to_string());
+    draft["decisions"][id]["disposition"] = json!("withheld_dispute");
+    save(&draft)?;
+    assert!(readings::mixed_plan(&s, ledger, 0).is_err());
+    draft["decisions"][id] = decisions[id].clone();
+    save(&draft)?;
+    let ready = readings::mixed_plan(&s, ledger, 0)?;
+    fs::write(
+        dir.join("source-check.json"),
+        json!({"draft_sha256":ready["draft_sha256"],"reviewer":"B","findings":findings})
+            .to_string(),
+    )?;
+    let snap = rebuild(&s, &req)?;
+    assert!(snap.manifest.records.contains_key(id));
+    assert_eq!(snap.manifest.records.len(), 2);
+    assert_eq!(
+        snap.manifest.index["to_sign"]["a"],
+        BTreeSet::from([id.clone()])
+    );
+    let row = &coverage::report(&s, &snap, true)?["articles"][0]["summary"]["relations"]["sign"];
+    assert_eq!(row["human_adjudicated"], 1);
+    assert_eq!(row["withheld_dispute"]["qualifier"], 2);
+    assert_eq!(
+        discovery::Options {
+            source_search: Some("Then Z".into()),
+            ..Default::default()
+        }
+        .run(&s, &snap)?["matches"][0]["disposition"],
+        "withheld_dispute"
+    );
+    Ok(())
+}
+
+#[test]
 fn reviewed_empty_text_is_discoverable_but_never_an_assertion() -> Result<()> {
     let s = source()?;
     for (scan, word) in [(1, "Édition I."), (2, "Édition II.")] {
