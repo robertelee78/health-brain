@@ -385,6 +385,15 @@ held-out material and the separate chapter sample. Any mismatch blocks
 all remaining uses of that rule until individually reviewed. Omitting
 both audit options requires individual source reviews throughout.
 
+For an authorized **first** reading of an unresolved unit use
+`readings BOOK --ledger DIRECTORY --unit UNIT_ID --extract-residual`.
+This runs Rust first. It refuses unresolved structure, whole deterministic
+proposals and previous attempts. Opus sees the complete article and closed
+ontology, never candidate answers. `--source-plan` reopens the same receipt
+offline. Inspect anchored claims, failed support checks, invalid evidence
+and explicit abstentions separately. Include `anthropic/claude-opus-5-6`
+in the draft contributors. Opus cannot verify its own proposals.
+
 For a new review use `readings BOOK --ledger DIRECTORY --unit UNIT_ID --source-plan`.
 It returns the unit directory, article binding, source pieces, original
 attempts and required disposition keys. Use the original ledger: don't

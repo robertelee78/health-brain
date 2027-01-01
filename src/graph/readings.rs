@@ -61,6 +61,9 @@ pub(crate) struct Args {
     /// Request one independent source check of a validated draft. Never retry a start.
     #[arg(long,value_parser=["opus","glm","gpt"],conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family"])]
     verify_source: Option<String>,
+    /// Run Rust first, then request one grammar-constrained Opus reading of an unresolved unit.
+    #[arg(long, conflicts_with_all=["grammar","bindings","source_plan","capture","capture_family","verify_source","require_complete"])]
+    extract_residual: bool,
     /// Compile the article-specific decoding grammar. Omit the branch name to route from section cues.
     #[arg(long, num_args=0..=1,default_missing_value="auto",conflicts_with_all=["source_plan","bindings","capture","capture_family","require_complete"])]
     grammar: Option<String>,
@@ -624,6 +627,14 @@ pub(crate) fn run(args: Args) -> Result<()> {
     let pair = Pair::new(&w, None)?;
     if args.bindings {
         return crate::emit(&json!({"directory":dir,"bindings":pair.bindings}));
+    }
+    if args.extract_residual {
+        return crate::emit(&source_review::extract(
+            &pair,
+            &w,
+            &dir,
+            transport::review_request,
+        )?);
     }
     if args.source_plan {
         return crate::emit(&source_review::plan(&pair, &w, &dir)?);

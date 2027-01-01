@@ -7,6 +7,8 @@ use super::*;
 mod causes;
 mod screen;
 pub(crate) use screen::screen;
+mod residual;
+pub(super) use residual::extract;
 mod independent;
 pub(super) use independent::capture;
 mod temporal;
@@ -17,7 +19,8 @@ pub(in crate::graph) const METHOD: &str = "independent_source:5";
 pub(super) fn present(dir: &Path) -> Result<bool> {
     Ok(dir.join(DRAFT).try_exists()?
         || dir.join(CHECK).try_exists()?
-        || independent::attempted(dir)?)
+        || independent::attempted(dir)?
+        || residual::attempted(dir)?)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -71,6 +74,7 @@ struct Plan {
     obligations: BTreeSet<String>,
     pieces: Vec<Evidence>,
     original: disposition::Comparison,
+    residual: Option<Value>,
 }
 
 fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
@@ -118,6 +122,24 @@ fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
     let pieces = w.source.evidence(&unit.id)?;
     w.source.verify(&pieces)?;
     let mut obligations = original.obligations()?;
+    let residual = residual::load(w, dir)?;
+    if let Some(result) = &residual {
+        attempts.insert(
+            "source-extraction".into(),
+            digest(&serde_json::to_vec(result)?),
+        );
+        let answer = &result["reading"];
+        obligations.insert("extraction:reading".into());
+        for field in ["claims", "flags", "changes", "patterns"] {
+            for i in 0..answer[field]
+                .as_array()
+                .context("missing extraction rows")?
+                .len()
+            {
+                obligations.insert(format!("extraction:{field}:{i}"));
+            }
+        }
+    }
     obligations.extend((0..pieces.len()).map(|i| format!("piece:{i}")));
     let mut hash = Sha256::new();
     serde_json::to_writer(
@@ -136,6 +158,7 @@ fn inventory(pair: &Pair, w: &Window, dir: &Path) -> Result<Plan> {
         obligations,
         pieces,
         original,
+        residual,
     })
 }
 
@@ -177,6 +200,22 @@ fn entries(w: &Window, d: &mut Draft, plan: &Plan) -> Result<Entries> {
                     matches!(v.disposition, Action::Rejected)
                 }),
             "unscoped label may only be reviewed as non-assertive"
+        );
+    }
+    if let Some(extraction) = &plan.residual {
+        let raw = &extraction["reading"];
+        ensure!(
+            raw["reason"] != "missing_label"
+                && !raw["flags"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|f| f["kind"] == "missing_label"),
+            "unresolved vocabulary gap"
+        );
+        ensure!(
+            d.contributors.iter().any(|s| s == residual::AUTHOR),
+            "missing extraction contributor"
         );
     }
     let mut claims = BTreeMap::new();
@@ -309,6 +348,9 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
     output["temporal_candidates"] = json!(temporal::extract(w)?);
     output["cause_candidates"] = json!(causes::candidates(w)?);
+    if let Some(result) = &p.residual {
+        output["extraction"] = result.clone();
+    }
     if dir.join(DRAFT).try_exists()? {
         let (sha, _, records) = draft(w, dir, &p)?;
         output["draft_sha256"] = json!(sha);
@@ -367,6 +409,9 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         .filter_map(|v| v["relation"].as_str().map(str::to_owned))
         .collect();
     let mut audit = json!({"method":METHOD,"status":"complete","original":p.original,"binding":d.binding,"author":d.author,"contributors":d.contributors,"decisions":d.decisions,"check":check});
+    if let Some(result) = p.residual {
+        audit["extraction"] = result;
+    }
     if let Some(receipt) = receipt {
         audit["model_verification"] = receipt;
         audit["model_verified"] = json!(records);
