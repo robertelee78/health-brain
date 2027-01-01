@@ -612,7 +612,7 @@ impl Pair {
             w.source.revision.clone(),
             [load(MODELS[0])?, load(MODELS[1])?],
         );
-        c.check_support(w.source)?;
+        c.check_support(w.source, self.bindings.values().all(|b| b.blind.is_some()))?;
         Ok(c)
     }
 }

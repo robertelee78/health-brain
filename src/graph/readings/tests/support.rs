@@ -40,7 +40,7 @@ fn review(source: &Source, index: usize, data: Value) -> Result<Value> {
         "r".into(),
         answers.map(Audit::claims),
     );
-    cmp.check_support(source)?;
+    cmp.check_support(source, false)?;
     let dir = tempfile::tempdir()?;
     cmp.review(&w, dir.path())?;
     let output = serde_json::to_value(&cmp)?;

@@ -155,7 +155,7 @@ impl Comparison {
                     "claim outside target"
                 );
                 claim.check_targets(&BTreeMap::new())?;
-                claim.check_support(w.source)?;
+                claim.check_source_review(w.source)?;
                 d.support(&serde_json::to_value(claim)?, support)?;
                 let card = self.cards.get_mut(id).unwrap();
                 card.correction = Some(key);
@@ -175,7 +175,7 @@ impl Comparison {
                 );
                 let value = self.candidate(id).context("no selectable reading")?;
                 if id.starts_with("claim:") {
-                    Claim::deserialize(value)?.check_support(w.source)?;
+                    Claim::deserialize(value)?.check_source_review(w.source)?;
                 }
                 d.support(value, support)?;
                 self.human_adjudicated.insert(id.into(), value.clone());

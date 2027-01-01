@@ -406,7 +406,7 @@ impl Comparison {
             .push(reason);
     }
 
-    pub(super) fn check_support(&mut self, source: &Source) -> Result<()> {
+    pub(super) fn check_support(&mut self, source: &Source, blind_correction: bool) -> Result<()> {
         let mut failures = vec![];
         for (id, value) in self.verified.iter().chain(
             self.disputed
@@ -415,7 +415,14 @@ impl Comparison {
         ) {
             if id.starts_with("claim:") {
                 let claim = Claim::deserialize(value)?;
-                if let Err(error) = claim.check_support(source) {
+                // A disputed proposal still needs an editor, and a blind correction
+                // already has one. Neither is an automatic whole-unit extraction.
+                let support = if blind_correction || self.disputed.contains_key(id) {
+                    claim.check_source_review(source)
+                } else {
+                    claim.check_support(source)
+                };
+                if let Err(error) = support {
                     failures.push((id.clone(), error.to_string()));
                 }
             }
