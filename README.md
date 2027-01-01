@@ -438,6 +438,14 @@ Model-verified evidence is reported separately from human adjudication.
 
 ## Measure extraction before review
 
+For exposed development material, run
+`health-brain shadow --db "$BOOK" --development units.json --output decisions.json`.
+Supply a JSON array of unit IDs, not answers. One ID selects the complete
+article. The offline screen runs the same Rust constructions as source
+review, deduplicates shared claims and reports untouched source spans and
+escalations. An anchored span is not proof of meaning or completeness.
+The new file is inspection-only, never a blind result or an approved ledger.
+
 Use private benchmark inputs only. The source reference, predictions and report
 are not part of the installed book. `benchmark` replays the frozen trial offline;
 it does not make another model call. Keep its output away from readers.
