@@ -63,6 +63,10 @@ fn prepare(
         "model review requires the registered author and every contributing model"
     );
     let mut originals = BTreeMap::new();
+    if let Some(mut result) = super::residual::load(w, dir)? {
+        families.insert("claude");
+        originals.insert("claude", result["reading"].take());
+    }
     for (p, m, f) in MODELS {
         for suffix in ["started", "failed", "json"] {
             let path = dir.join(format!("{f}.{suffix}"));
