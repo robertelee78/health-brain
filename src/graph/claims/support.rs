@@ -282,6 +282,8 @@ impl Claim {
                 || prospective
                     && !inverse
                     && (words.ends_with(&["developed", "with"])
+                        || words.ends_with(&["accompanied", "by"])
+                        || words.ends_with(&["indicated", "by"])
                         || words.as_slice() == ["without"]
                         || inherited.is_some()
                             && (words.iter().any(|w| {
@@ -354,7 +356,12 @@ impl Claim {
         }
         // A matching token elsewhere in the article is not the governing occurrence.
         let boundaries: Vec<_> = [", except", ", whatever ", ", and ", " but ", " whereas "]
-            .iter()
+            .into_iter()
+            .chain(
+                [", in just the same way ", ", just as "]
+                    .into_iter()
+                    .filter(|_| prospective && self.relation != Relation::Resembles),
+            )
             .flat_map(|pattern| {
                 lower
                     .match_indices(pattern)
@@ -376,7 +383,11 @@ impl Claim {
         // a finding. Keep the full phrase as one occurrence. Historic reader
         // receipts use the earlier token-only grammar.
         let leading = lower.trim_start();
-        let prefix = "in most cases";
+        let (prefix, rate) = if leading.starts_with("in many cases") {
+            ("in many cases", Frequency::Frequent)
+        } else {
+            ("in most cases", Frequency::Usual)
+        };
         let frequency = if prospective
             && leading
                 .strip_prefix(prefix)
@@ -388,8 +399,11 @@ impl Claim {
             None
         };
         let mut at = sentence.start;
+        let mut byte = 0;
         let mut matched = vec![false; self.qualifiers.len()];
         for part in phrase.split_inclusive(|c: char| !c.is_alphabetic()) {
+            let preceding = &lower[..byte];
+            byte += part.len();
             let token = part.trim_end_matches(|c: char| !c.is_alphabetic());
             let span = Slice {
                 scan: sentence.scan,
@@ -403,7 +417,20 @@ impl Claim {
                         end: span.start + prefix.len(),
                         ..span
                     },
-                    Detail::Frequency(Frequency::Usual),
+                    Detail::Frequency(rate),
+                )
+            } else if prospective
+                && token.eq_ignore_ascii_case("frequent")
+                && preceding
+                    .strip_suffix("most ")
+                    .is_some_and(|before| !before.ends_with(char::is_alphabetic))
+            {
+                (
+                    Slice {
+                        start: span.start - 5,
+                        ..span
+                    },
+                    Detail::Frequency(Frequency::Frequent),
                 )
             } else if let Some(detail) = cue(&token.to_ascii_lowercase()) {
                 (span, detail)
@@ -452,11 +479,7 @@ impl Claim {
                     .object
                     .iter()
                     .all(|e| local(e) && e.span.end <= span.start)
-                && lower
-                    .chars()
-                    .take(span.start - sentence.start)
-                    .collect::<String>()
-                    .ends_with(" and ")
+                && preceding.ends_with(" and ")
                 && matches!(token, "may" | "might" | "must" | "without")
             {
                 continue;
@@ -467,8 +490,15 @@ impl Claim {
                 && !lower.contains(" whereas ")
                 && !lower.contains(" or ")
                 && inherited.is_some();
+            let within_subject = prospective
+                && self.relation == Relation::Resembles
+                && matches!(detail, Detail::Modality(_))
+                && self
+                    .subject
+                    .iter()
+                    .any(|e| local(e) && covers(e, &p.unit, span));
             ensure!(
-                detail == Detail::Exception || shared || governed(span),
+                detail == Detail::Exception || shared || within_subject || governed(span),
                 "ambiguous qualifier attachment needs review"
             );
             let mut hit = false;
@@ -497,7 +527,8 @@ impl Claim {
                         "characteristic must describe the sign"
                     ),
                     Detail::Frequency(_) | Detail::Modality(_) => ensure!(
-                        matches!(q.target, Target::Claim | Target::Relation),
+                        matches!(q.target, Target::Claim | Target::Relation)
+                            || within_subject && q.target == Target::Subject,
                         "cue must govern the asserted link"
                     ),
                     Detail::Polarity(_) => ensure!(
