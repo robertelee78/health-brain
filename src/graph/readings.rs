@@ -629,7 +629,7 @@ pub(crate) fn run(args: Args) -> Result<()> {
         return crate::emit(&source_review::plan(&pair, &w, &dir)?);
     }
     if let Some(reviewer) = args.verify_source {
-        source_review::capture(&pair, &w, &dir, &reviewer, transport::request)?;
+        source_review::capture(&pair, &w, &dir, &reviewer, transport::review_request)?;
     }
     if source_review::present(&dir)? {
         ensure!(
