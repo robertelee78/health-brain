@@ -668,6 +668,57 @@ mod tests {
     }
 
     #[test]
+    fn comparisons_do_not_transfer_modality_or_drop_frequency_rank() -> Result<()> {
+        let text = "É. Rain may cover hill and dale, in just the same way snow covers the valley. The most frequent cause of X is Y. In many cases X is accompanied by Z.";
+        let (source, u) = fixture(text, "text", "X")?;
+        let cite = |s: &str| {
+            let start = text.find(s).unwrap();
+            source.anchor(&u, start..start + s.len())
+        };
+        let mut c = Claim {
+            subject: cite("snow")?,
+            predicate: cite("covers")?,
+            object: cite("the valley")?,
+            relation: Relation::Outcome,
+            qualifiers: vec![],
+        };
+        c.check_source_review(&source)?;
+        c.qualifiers.push(Qualifier {
+            detail: cue("may").unwrap(),
+            target: Target::Subject,
+            evidence: cite("may")?,
+        });
+        assert!(c.check_source_review(&source).is_err());
+        c.relation = Relation::Resembles;
+        c.subject = cite("Rain may cover hill and dale")?;
+        c.predicate = cite("in just the same way")?;
+        c.object = cite("snow covers the valley")?;
+        c.check_source_review(&source)?;
+        c.relation = Relation::AttributedCause;
+        c.subject = cite("X")?;
+        c.predicate = cite("cause of")?;
+        c.object = cite("Y")?;
+        c.qualifiers[0] = Qualifier {
+            detail: cue("frequent").unwrap(),
+            target: Target::Relation,
+            evidence: cite("frequent")?,
+        };
+        assert!(c.check_source_review(&source).is_err());
+        c.qualifiers[0].evidence = cite("most frequent")?;
+        c.check_source_review(&source)?;
+        c.relation = Relation::Sign;
+        let at = text.rfind('X').unwrap();
+        c.subject = source.anchor(&u, at..at + 1)?;
+        c.predicate = cite("is accompanied by")?;
+        c.object = cite("Z")?;
+        c.qualifiers[0].evidence = cite("In many cases")?;
+        c.check_source_review(&source)?;
+        c.qualifiers.clear();
+        assert!(c.check_source_review(&source).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn every_word_boundary_can_continue_a_sign() -> Result<()> {
         for sentence in [
             "Fever is usually absent in croup.",
