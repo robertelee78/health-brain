@@ -485,8 +485,13 @@ pub(in crate::graph) fn source_fixture(
         .map(|(_, c)| c)
         .collect();
     let ids = result.keys().collect::<Vec<_>>();
+    let (disposition, reason) = if ids.is_empty() {
+        (json!("no_relevant_assertion"), "Label only")
+    } else {
+        (json!({"include":ids}), "Explicit assertion")
+    };
     let draft = json!({"binding":p["binding"],"author":"A","claims":claims,"patterns":patterns,
-        "decisions":{"piece:0":{"disposition":{"include":ids},"evidence":p["pieces"],"rationale":"Explicit assertion"}}});
+        "decisions":{"piece:0":{"disposition":disposition,"evidence":p["pieces"],"rationale":reason}}});
     write(&dir, DRAFT, &draft)?;
     let mut findings = BTreeMap::new();
     for id in result
@@ -494,7 +499,7 @@ pub(in crate::graph) fn source_fixture(
         .map(String::as_str)
         .chain(["decision:piece:0"])
     {
-        findings.insert(id,json!({"supported":true,"entailment":"Explicit subject and object","qualifications":"Stated order preserved","evidence":p["pieces"]}));
+        findings.insert(id,json!({"supported":true,"entailment":reason,"qualifications":"Stated order preserved","evidence":p["pieces"]}));
     }
     let checked = plan(&pair, &w, &dir)?;
     write(

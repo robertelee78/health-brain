@@ -131,6 +131,7 @@ fn args(ledger: &Path) -> Args {
         revision: None,
         expect: None,
         actions: Default::default(),
+        discovery: Default::default(),
     }
 }
 
@@ -162,6 +163,49 @@ fn coverage_separates_residual_proposals_from_reviewed_claims_and_abstentions() 
     assert_eq!(row["relations"]["ingredient"]["rejected"], 1);
     assert_eq!(row["relations"]["ingredient"]["model_verified"], 0);
     assert_eq!(row["relations"]["sign"]["human_adjudicated"], 2);
+    Ok(())
+}
+
+#[test]
+fn reviewed_empty_text_is_discoverable_but_never_an_assertion() -> Result<()> {
+    let s = source()?;
+    for (scan, word) in [(1, "Édition I."), (2, "Édition II.")] {
+        s.db.execute("UPDATE page SET body=? WHERE scan=?", (word, scan))?;
+        s.db.execute("UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?) WHERE json_extract(record,'$.pieces[0].span.scan')=?",(word.chars().count(),scan))?;
+    }
+    let dir = tempfile::tempdir()?;
+    let ledger = dir.path();
+    let empty = json!({"none":true,"reason":"no_relevant_assertion","flags":[],"changes":[],"claims":[],"patterns":[]});
+    for i in 0..2 {
+        readings::source_fixture(&s, ledger, i, &empty)?;
+    }
+    let mut req = args(ledger);
+    let snap = rebuild(&s, &req)?;
+    assert!(snap.manifest.records.is_empty());
+    let mut query = discovery::Options {
+        source_search: Some("édition".into()),
+        limit: Some(1),
+        ..Default::default()
+    };
+    let first = query.run(&s, &snap)?;
+    assert_eq!(first["next_offset"], 1);
+    assert_eq!(first["matches"][0]["disposition"], "no_relevant_assertion");
+    assert!(first["matches"][0].get("quote").is_none());
+    query.offset = Some(1);
+    let second = query.run(&s, &snap)?;
+    assert!(second["next_offset"].is_null());
+    let open = discovery::Options {
+        source_piece: Some(
+            second["matches"][0]["source_piece"]
+                .as_str()
+                .unwrap()
+                .into(),
+        ),
+        ..Default::default()
+    };
+    assert_eq!(open.run(&s, &snap)?["quote"], "Édition II.");
+    req.unit.remove(0);
+    assert!(open.run(&s, &rebuild(&s, &req)?).is_err());
     Ok(())
 }
 
