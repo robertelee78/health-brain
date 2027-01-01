@@ -100,6 +100,9 @@ enum Command {
         /// Use the pinned blind section inventory instead of the original pilot
         #[arg(long)]
         inventory: Option<PathBuf>,
+        /// Offline development screen: JSON list of unit IDs, expanded to complete articles.
+        #[arg(long, conflicts_with = "inventory")]
+        development: Option<PathBuf>,
         /// New private decision file (stdout contains only coverage and digests)
         #[arg(long)]
         output: PathBuf,
@@ -236,8 +239,12 @@ fn main() -> Result<()> {
         Command::Shadow {
             db,
             inventory,
+            development,
             output,
-        } => graph::shadow::run(&db, &output, inventory.as_deref()),
+        } => match development {
+            Some(selection) => graph::readings::screen(&db, &selection, &output),
+            None => graph::shadow::run(&db, &output, inventory.as_deref()),
+        },
         Command::Reading {
             file,
             tables,
