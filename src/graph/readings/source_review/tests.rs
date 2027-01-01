@@ -583,6 +583,41 @@ fn human_source_review_needs_independent_findings_for_every_role_and_piece() -> 
 }
 
 #[test]
+fn unique_anchor_is_a_suggestion_not_a_repaired_reading() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let ledger = tempfile::tempdir()?;
+    let dir = ledger.path().join(digest(b"u"));
+    let mut answer = sign();
+    let mut wrong = answer["claims"][0].clone();
+    wrong["predicate"][0]["occurrence"] = json!(7);
+    answer["claims"].as_array_mut().unwrap().push(wrong);
+    assert!(super::super::fixture(&s, ledger.path(), 0, &answer, None).is_err());
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let output = plan(&pair, &w, &dir)?;
+    let hints = output["anchor_candidates"].as_array().unwrap();
+    assert_eq!(hints.len(), 2);
+    for hint in hints {
+        assert_eq!(hint["path"], "/predicate/0");
+        assert_eq!(hint["requested"]["occurrence"], 7);
+        assert_eq!(
+            hint["evidence"][0]["quote"],
+            answer["claims"][0]["predicate"][0]["quote"]
+        );
+        assert!(
+            output["obligations"]
+                .as_array()
+                .unwrap()
+                .contains(&hint["obligation"])
+        );
+    }
+    assert_eq!(output["original"]["readings"][0]["rejected"][0]["index"], 1);
+    assert!(project(&pair, &w, &dir).is_err());
+    Ok(())
+}
+
+#[test]
 fn partial_rows_and_deferred_dependencies_cannot_disappear() -> Result<()> {
     let s = fixture()?;
     let units = s.units()?;

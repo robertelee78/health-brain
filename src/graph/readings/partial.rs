@@ -21,6 +21,10 @@ struct Retained {
 struct Rejected {
     index: usize,
     error: String,
+    // Only the offline source plan inspects these. Never change a receipt,
+    // comparison hash or original rejection when offering an anchor.
+    #[serde(skip)]
+    raw: Value,
 }
 
 impl Partial {
@@ -49,9 +53,9 @@ impl Partial {
         let mut retained = vec![];
         let mut rejected = vec![];
         for (index, raw) in claims.into_iter().enumerate() {
-            let isolate = || -> Result<Retained> {
+            let mut isolate = || -> Result<Retained> {
                 ensure!(conforms(&raw, schema), "claim violates reader grammar");
-                let (id, claim) = Proposal::deserialize(raw)?.normalize(w)?;
+                let (id, claim) = Proposal::deserialize(&raw)?.normalize(w)?;
                 claim.check_targets(&BTreeMap::new())?;
                 ensure!(seen.insert(id.clone()), "duplicate claim");
                 let support_error = claim
@@ -70,6 +74,7 @@ impl Partial {
                 Err(e) => rejected.push(Rejected {
                     index,
                     error: format!("{e:#}"),
+                    raw,
                 }),
             }
         }
@@ -82,6 +87,10 @@ impl Partial {
             rejected,
             deferred,
         })
+    }
+
+    pub(super) fn rejected_rows(&self) -> impl Iterator<Item = (usize, &Value)> {
+        self.rejected.iter().map(|r| (r.index, &r.raw))
     }
 
     pub(super) fn review_rows(&self) -> impl Iterator<Item = (&'static str, Value)> {
