@@ -253,18 +253,21 @@ fn validate_records(w: &Window, proposed: Vec<Claim>, patterns: &[Pattern]) -> R
     let listed = causes::candidates(w)?;
     for c in proposed {
         let id = c.validate(w.source)?;
+        ensure!(claims.insert(id, c).is_none(), "duplicate source claim");
+    }
+    for (id, c) in &claims {
         if c.relation == registry::Relation::After && orders.is_none() {
             orders = Some(temporal::extract(w)?);
         }
         // Replay every role and qualifier across page boundaries. The local
         // checker sees only the predicate's piece and cannot attest a split
         // sentence. Independent editorial findings are still mandatory.
-        if listed.get(&id) != Some(&c)
+        if listed.get(id) != Some(c)
             && !orders
                 .as_ref()
-                .is_some_and(|candidates| candidates.contains(&c))
+                .is_some_and(|candidates| candidates.contains(c))
         {
-            c.check_source_review(w.source)?;
+            c.check_source_group(w.source, &claims)?;
         }
         ensure!(
             c.predicate
@@ -272,7 +275,6 @@ fn validate_records(w: &Window, proposed: Vec<Claim>, patterns: &[Pattern]) -> R
                 .any(|p| p.unit == w.parts["target"].unit.id),
             "claim predicate outside target"
         );
-        ensure!(claims.insert(id, c).is_none(), "duplicate source claim");
     }
     if listed.keys().any(|id| claims.contains_key(id)) {
         ensure!(

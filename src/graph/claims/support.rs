@@ -77,14 +77,27 @@ impl Claim {
     }
 
     pub(in crate::graph) fn check_support(&self, source: &Source) -> Result<()> {
-        self.check_construction(source, false)
+        self.check_construction(source, false, &BTreeMap::new())
     }
 
     pub(in crate::graph) fn check_source_review(&self, source: &Source) -> Result<()> {
-        self.check_construction(source, true)
+        self.check_construction(source, true, &BTreeMap::new())
     }
 
-    fn check_construction(&self, source: &Source, prospective: bool) -> Result<()> {
+    pub(in crate::graph) fn check_source_group(
+        &self,
+        source: &Source,
+        group: &BTreeMap<String, Claim>,
+    ) -> Result<()> {
+        self.check_construction(source, true, group)
+    }
+
+    fn check_construction(
+        &self,
+        source: &Source,
+        prospective: bool,
+        group: &BTreeMap<String, Claim>,
+    ) -> Result<()> {
         let p = self.predicate.first().context("missing predicate")?;
         let unit = source.unit(&p.unit)?;
         let continued_sign = unit.pieces.len() > 1 && self.relation == Relation::Sign;
@@ -122,11 +135,15 @@ impl Claim {
         }
         let view = Prose::read(source, &unit, index, prospective && !continued_sign)?;
         if view.first != view.last {
-            return view
-                .project(self, &unit)?
-                .check_local(source, &unit, &view, prospective);
+            return view.project(self, &unit)?.check_local(
+                source,
+                &unit,
+                &view,
+                prospective,
+                &BTreeMap::new(),
+            );
         }
-        self.check_local(source, &unit, &view, prospective)
+        self.check_local(source, &unit, &view, prospective, group)
     }
 
     fn check_local(
@@ -135,6 +152,7 @@ impl Claim {
         unit: &crate::overlay::Unit,
         view: &Prose,
         prospective: bool,
+        group: &BTreeMap<String, Claim>,
     ) -> Result<()> {
         let index = view.first;
         let piece = &unit.pieces[index];
@@ -466,6 +484,49 @@ impl Claim {
             } else {
                 continue;
             };
+            // A care aim can quote the qualified outcome it seeks to avoid.
+            // Keep that rate on the separately validated outcome only. The
+            // same words elsewhere or a bare degree cannot discharge the cue.
+            if matches!(detail, Detail::Frequency(_))
+                && self.relation.care_target()
+                && span.end <= p.span.start
+                && let Some(object) = group.values().find_map(|result| {
+                    let ([object], [predicate]) = (&result.object[..], &result.predicate[..])
+                    else {
+                        return None;
+                    };
+                    (result.relation == Relation::Outcome
+                        && result.subject == self.subject
+                        && local(object)
+                        && local(predicate)
+                        && object.span.start >= span.end
+                        && predicate.span.start >= object.span.start
+                        && predicate.span.start < object.span.end
+                        && predicate.span.end <= p.span.start
+                        && result.qualifiers.iter().any(|rate| {
+                            rate.detail == detail
+                                && rate.target == Target::Relation
+                                && matches!(&rate.evidence[..], [e] if local(e) && e.span == span)
+                        }))
+                    .then_some(object)
+                })
+            {
+                ensure!(
+                    self.qualifiers.iter().any(|q| {
+                        let [scope] = &q.evidence[..] else {
+                            return false;
+                        };
+                        q.detail == Detail::Degree
+                            && q.target == Target::Relation
+                            && local(scope)
+                            && scope.span.end <= p.span.start
+                            && covers(scope, &p.unit, span)
+                            && covers(scope, &object.unit, object.span)
+                    }),
+                    "preserve the qualified outcome within the care aim, not as care frequency"
+                );
+                continue;
+            }
             // An exact frequency citation cannot also license a second
             // interpretation, even under another target or a wider quote.
             if matches!(detail, Detail::Frequency(_)) {
