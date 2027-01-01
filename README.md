@@ -435,6 +435,10 @@ A started check cannot be retried. Replay without `--verify-source`.
 Missing findings, conflicting identities or reported omissions block
 closure. Send substantive disputes and the audit sample to the owner.
 Model-verified evidence is reported separately from human adjudication.
+New Opus source checks use Anthropic's native JSON schema with a single
+isolated OMP request hook and no provider tools. Missing or repeated hook
+execution blocks approval. Other review providers use plain JSON followed
+by Rust validation. Historical receipts replay with their original decoder.
 
 ## Measure extraction before review
 

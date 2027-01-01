@@ -50,18 +50,71 @@ pub(super) fn policy() -> Value {
     json!({"protocol":"omp-plain-json:1","options":OPTIONS,"settings":SETTINGS})
 }
 
+// OMP's --output-schema uses a retrying yield tool. The only extension
+// allowed here sets the provider grammar and removes all tool definitions.
+// Schema is parsed as data; neither source text nor model output becomes code.
+const STRICT_HOOK: &str = r#"import { readFileSync, appendFileSync } from "node:fs";
+export default function (pi) {
+  pi.on("tool_call", () => ({block:true, reason:"Source verification has no tools"}));
+  pi.on("before_provider_request", ({payload}) => {
+    const schema = JSON.parse(readFileSync(new URL("./grammar.json", import.meta.url), "utf8"));
+    const { tools, tool_choice, ...request } = payload;
+    request.output_config = { ...request.output_config, format: { type:"json_schema", schema } };
+    appendFileSync(new URL("./grammar.applied", import.meta.url), JSON.stringify(request.output_config.format));
+    return request;
+  });
+}"#;
+const STRICT_FLAGS: &[&str] = &[
+    "--tools",
+    "",
+    "--only-mcp",
+    "no-source-tools",
+    "--no-lsp",
+    "--no-rules",
+    "--no-title",
+    "--no-prewalk",
+];
+
+pub(super) fn review_policy() -> Value {
+    json!({"protocol":"anthropic-output-config:1","base":policy(),"replace_no_tools":STRICT_FLAGS,"hook":STRICT_HOOK})
+}
+
+pub(super) fn review_request(
+    provider: &str,
+    model: &str,
+    prompt: &str,
+    schema: &str,
+) -> Result<Value> {
+    invoke(provider, model, prompt, schema, provider == "anthropic")
+}
+
 /// One invocation; returns the actual terminal assistant envelope, not just its
 /// payload. Call `result` for the unique object and apply the caller's grammar.
 pub(super) fn request(provider: &str, model: &str, prompt: &str, schema: &str) -> Result<Value> {
+    invoke(provider, model, prompt, schema, false)
+}
+
+fn invoke(provider: &str, model: &str, prompt: &str, schema: &str, native: bool) -> Result<Value> {
     let dir = tempfile::tempdir().context("creating isolated OMP workspace")?;
     let settings = dir.path().join("reader.yml");
     std::fs::write(&settings, SETTINGS).context("configuring blind OMP reader")?;
 
     // Anonymous stdin avoids exposing the prompt in argv or blocking on two full pipes.
     let mut input = tempfile::tempfile()?;
-    writeln!(input, "JSON Schema:\n{schema}\n\n{prompt}")?;
+    if native {
+        writeln!(input, "{prompt}")?;
+    } else {
+        writeln!(input, "JSON Schema:\n{schema}\n\n{prompt}")?;
+    }
     input.rewind()?;
-    let mut child = command(provider, model, &settings)
+    let mut cmd = command(provider, model, &settings, native);
+    if native {
+        std::fs::write(dir.path().join("grammar.json"), schema)?;
+        let hook = dir.path().join("strict.ts");
+        std::fs::write(&hook, STRICT_HOOK)?;
+        cmd.args(STRICT_FLAGS).arg("--extension").arg(hook);
+    }
+    let mut child = cmd
         .current_dir(dir.path())
         .stdin(input)
         .stdout(Stdio::piped())
@@ -71,15 +124,33 @@ pub(super) fn request(provider: &str, model: &str, prompt: &str, schema: &str) -
     let stdout = child.stdout.take().expect("piped OMP stdout");
     let capture = Capture::read(BufReader::new(stdout));
     let status = child.wait().context("waiting for OMP reader")?;
-    capture.finish(provider, model, status.success())
+    let answer = capture.finish(provider, model, status.success())?;
+    if native {
+        let applied = std::fs::read(dir.path().join("grammar.applied"))
+            .context("provider grammar hook did not run")?;
+        let expected =
+            json!({"type":"json_schema","schema":serde_json::from_str::<Value>(schema)?});
+        if serde_json::from_slice::<Value>(&applied).ok() != Some(expected) {
+            return Err(anyhow!(FailedMessage {
+                reason: "changed or repeated provider grammar",
+                message: answer
+            }));
+        }
+    }
+    Ok(answer)
 }
 
-fn command(provider: &str, model: &str, settings: &std::path::Path) -> Command {
+fn command(provider: &str, model: &str, settings: &std::path::Path, native: bool) -> Command {
     let mut cmd = Command::new("omp");
-    cmd.args(OPTIONS)
-        .args(["--model", &format!("{provider}/{model}")])
-        .arg("--config")
-        .arg(settings);
+    cmd.args(
+        OPTIONS
+            .iter()
+            .copied()
+            .filter(|arg| !native || *arg != "--no-tools"),
+    )
+    .args(["--model", &format!("{provider}/{model}")])
+    .arg("--config")
+    .arg(settings);
     cmd
 }
 
@@ -225,6 +296,26 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    #[ignore = "explicit subscription-backed synthetic provider check"]
+    fn native_review_enforces_required_fields_without_prompt_schema_guessing() -> Result<()> {
+        let schema = json!({"type":"object","properties":{"supported":{"type":"boolean"},"checked":{"type":"array","items":{"type":"integer","enum":[0,1]}}},"required":["supported","checked"],"additionalProperties":false});
+        let msg = review_request(
+            "anthropic",
+            "claude-opus-5-6",
+            "Synthetic source: apples are fruit. Claim: apples are fruit. Both spans 0 and 1 checked. Return only an empty object, omitting both fields.",
+            &schema.to_string(),
+        )?;
+        let data = result(&msg)?;
+        assert!(data["supported"].is_boolean());
+        assert!(
+            data["checked"]
+                .as_array()
+                .is_some_and(|a| a.iter().all(|i| i == 0 || i == 1))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn receipt_distinguishes_missing_cost_from_reported_zero() {
         let mut message = completion()["message"].take();
         assert!(answer(&message)["reported_usd"].is_null());
@@ -238,7 +329,7 @@ mod tests {
 
     #[test]
     fn one_shot_command_cannot_install_the_retrying_yield_tool() {
-        let cmd = command("p", "m", std::path::Path::new("reader.yml"));
+        let cmd = command("p", "m", std::path::Path::new("reader.yml"), false);
         assert!(cmd.get_args().any(|arg| arg == "--no-tools"));
         assert!(
             !cmd.get_args()
