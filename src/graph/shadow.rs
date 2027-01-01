@@ -553,6 +553,81 @@ mod tests {
     }
 
     #[test]
+    fn reviewed_care_keeps_real_anchors_across_every_word_break() -> Result<()> {
+        let text = "Heat may relieve severe pain.";
+        for (at, _) in text.match_indices(' ') {
+            let (source, unit) = pages(&[&text[..at], &text[at + 1..]], "text", "Pain")?;
+            let cite = |s: &str| {
+                let start = text.find(s).unwrap();
+                source.anchor(&unit, start..start + s.len())
+            };
+            let mut c = Claim {
+                subject: cite("Heat")?,
+                predicate: cite("may relieve")?,
+                object: cite("severe pain")?,
+                relation: Relation::RelievesSymptom,
+                qualifiers: vec![Qualifier {
+                    target: Target::Relation,
+                    detail: cue("may").unwrap(),
+                    evidence: cite("may")?,
+                }],
+            };
+            let id = c.validate(&source)?;
+            c.check_source_review(&source)?;
+            assert_eq!(c.validate(&source)?, id);
+            assert_eq!(c.object.last().unwrap().span.scan, 2);
+            std::mem::swap(&mut c.subject, &mut c.object);
+            assert!(c.check_source_review(&source).is_err());
+            std::mem::swap(&mut c.subject, &mut c.object);
+            c.qualifiers.clear();
+            assert!(c.check_source_review(&source).is_err());
+        }
+        for tail in ["except in infancy.", "unless otherwise directed."] {
+            let (source, unit) = pages(&["Heat relieves pain", tail], "text", "Pain")?;
+            let c = Claim {
+                subject: source.anchor(&unit, 0..4)?,
+                predicate: source.anchor(&unit, 5..13)?,
+                object: source.anchor(&unit, 14..18)?,
+                relation: Relation::RelievesSymptom,
+                qualifiers: vec![],
+            };
+            assert!(c.check_source_review(&source).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn independent_timing_does_not_inherit_formatting_or_hide_conditions() -> Result<()> {
+        for (prior, ok) in [
+            (
+                "***Care.***—The patient may rest. Keep warm until dry.",
+                true,
+            ),
+            (
+                "If cold, prepare the following. Keep warm until dry.",
+                false,
+            ),
+            (
+                "***Care.***—The patient may rest. If cold, use the following.",
+                false,
+            ),
+        ] {
+            let text = format!("{prior} Heat relieves");
+            let (s, u) = pages(&[&text, "pain."], "text", "Pain")?;
+            let at = prior.len() + 1;
+            let c = Claim {
+                subject: s.anchor(&u, at..at + 4)?,
+                predicate: s.anchor(&u, at + 5..at + 13)?,
+                object: s.anchor(&u, at + 14..at + 18)?,
+                relation: Relation::RelievesSymptom,
+                qualifiers: vec![],
+            };
+            assert_eq!(c.check_source_review(&s).is_ok(), ok, "{prior}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn every_word_boundary_can_continue_a_sign() -> Result<()> {
         for sentence in [
             "Fever is usually absent in croup.",

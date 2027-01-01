@@ -209,19 +209,17 @@ pub(super) fn check(
     claim: &Claim,
     source: &Source,
     unit: &Unit,
-    index: usize,
+    view: &Prose,
     sentence: Slice,
     text: &str,
 ) -> Result<()> {
     local(claim, sentence, text)?;
+    let index = view.first;
     let piece = unit.pieces[index].span;
     let first = unit.pieces[0].span;
-    if sentence.end < piece.end {
-        trailing(&source.quote(Slice {
-            start: sentence.end,
-            ..piece
-        })?)?;
-    } else if let Some(next) = unit.pieces.get(index + 1) {
+    if let Some((byte, _)) = view.text.char_indices().nth(sentence.end - piece.start) {
+        trailing(&view.text[byte..])?;
+    } else if let Some(next) = unit.pieces.get(view.last + 1) {
         trailing(&source.quote(next.span)?)?;
     } else {
         let mut stmt = source.db.prepare_cached(
@@ -239,11 +237,34 @@ pub(super) fn check(
     }
     let mut in_recipe = recipe_material(text.trim(), &unit.role);
     if piece.start < sentence.start {
-        let prefix = source.quote(Slice {
-            end: sentence.start,
-            ..piece
-        })?;
-        if !continues(&prefix, &unit.role, &mut in_recipe)? {
+        let end = view
+            .text
+            .char_indices()
+            .nth(sentence.start - piece.start)
+            .context("missing sentence")?
+            .0;
+        let prefix = &view.text[..end];
+        // A completed prose instruction can end its own condition. Do not
+        // combine a heading or earlier sentence's list markers with it.
+        // Keep enumerations and recipe introductions together.
+        if view.reviewed_text
+            && !in_recipe
+            && let Some(body) = prefix.trim_end().strip_suffix(['.', '!', '?'])
+            && let Some((prior, sentence)) = body.rsplit_once(['.', '!', '?'])
+            && !prior.ends_with(|c: char| c.is_ascii_digit())
+            && !prior.contains('|')
+        {
+            let lower = sentence.trim().to_ascii_lowercase();
+            let earlier = prior.to_ascii_lowercase();
+            if markers(&earlier).next().is_none()
+                && !words(&earlier).any(|w| matches!(w, "except" | "unless"))
+                && markers(&lower).next().is_some()
+                && !continues_line(&lower, &unit.role, &mut in_recipe)?
+            {
+                return Ok(());
+            }
+        }
+        if !continues(prefix, &unit.role, &mut in_recipe)? {
             return Ok(());
         }
     }
