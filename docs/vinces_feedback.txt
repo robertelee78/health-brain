@@ -1,0 +1,129 @@
+for your bots: 
+
+# Handoff: ontology-first knowledge graph for the medical book (2026-12-30)
+
+## 1. Position
+
+A typed graph beats a wiki because retrieval is a query, not traversal. Cypher-style filters, joins and edge paths return exact sets; a wiki forces the model to walk node by node and infer relationships in context. That advantage holds only when nodes and edges are typed, evidence-backed and accurate. Untyped LLM-extracted triples reproduce the wiki problem with false confidence.
+
+The book remains the evidence layer. The graph supplies structure and provenance; answers cite page/section spans.
+
+## 2. Order of work
+
+```mermaid
+flowchart TD
+  O["Ontology spine + definitions"] --> C["Closed-label classification<br/>(grammar-constrained + none)"]
+  C --> M["Measure on 5-15 sample pages<br/>confusion · deflection · none · coverage"]
+  M -->|failures concentrate| D["Deepen ontology 1-2 levels"]
+  D --> C
+  M -->|baseline established| P["Open proposal channel<br/>(quarantined; reviewed)"]
+  P --> G["Deterministic frontmatter<br/>-> typed nodes/edges + provenance"]
+  G --> H["Hierarchy + progressive disclosure"]
+  H --> S["Embeddings semantic routing/search<br/>kNN · relational re-ranking"]
+```
+
+Rules that follow from this order:
+
+- Do not open the proposal channel before the closed-ontology baseline is measured.
+- Do not let a model proposal mutate the ontology or graph directly.
+- Do not use an LLM before the cheaper rungs have been tried.
+- Do not deepen the ontology without evidence from the failure analysis.
+- Do not add embeddings, kNN or re-ranking before deterministic nodes, edges and frontmatter exist.
+- Do not hide `none` results; count and categorise them.
+
+## 3. Ontology rules
+
+An ontology is a typed contract used by every consumer: node types, relation types with domain/range, a definition for each label, required evidence, and a version. The same table should drive the extractor's allowed labels, the validator, the graph constraints, and the query templates.
+
+- Start with a shallow spine: a handful of top-level classes and one or two levels. Example for a medical book: `Condition`, `Drug`, `Procedure`, `Anatomy`, `Finding`, `Investigation`; relations such as `treats`, `causes`, `presents_with`, `contraindicated_in`, `located_in`.
+- Give every label a definition and boundary examples. An undefined label invites arbitrary choices.
+- Keep the ontology a DAG. Medical concepts have multiple parents; keep a single routing hierarchy only as a view, with cross-links as edges.
+- Include explicit `none`/`other`/`unknown` labels from day one.
+- Map to existing terminologies (SNOMED CT, ICD-10/11, RxNorm, LOINC, MeSH, UMLS) rather than inventing codes; keep the local spine for routing and map through lexicons and codes. Check licensing and versions.
+- Deepen one or two levels only where the sample shows failures, or where a required query needs the distinction.
+
+## 4. Classification and the grammar
+
+Use structured outputs / grammar-constrained decoding so the model can only emit valid labels from the closed ontology. Constrained label fields; unconstrained evidence span; a code validator that checks the quoted span appears in the source and supports the label. Record the producing rung, model version, ontology version, confidence and timestamp.
+
+Keep the failure modes separate:
+
+| Failure | Meaning | Action |
+|---|---|---|
+| Schema failure | Output violates the schema/grammar | Fix provider/schema/decoder (should be zero) |
+| Deflection | Valid ontology label, wrong one | Diagnose ontology breadth/definitions, context, or model rung before deepening |
+| Coverage failure | No valid label exists for the text | Add a class or branch; route to human |
+| Abstention (`none`) | Model says none fits | Classify the cause: irrelevant text vs missing class vs ambiguous definition |
+| `other` accumulation | Catch-all is being overused | Treat as an ontology-gap queue; split only where items are homogeneous |
+
+Sample 5–15 representative pages, annotate gold labels, and inspect a confusion matrix: per-class precision/recall, the label pairs that swap, deflection rate, `none` rate and coverage failures. If errors concentrate in a class or pair, fix the ontology; if they are spread across the tail, fix context, definitions or escalate the rung. Do not deepen before that diagnosis.
+
+## 5. Classification ladder
+
+Use the same ontology at every rung; escalate only the unresolved.
+
+| Rung | Mechanism | Use | Limit |
+|---|---|---|---|
+| Deterministic linking | Curated lexicon, aliases, codes, word-boundary regex | First pass; exact, auditable anchors | Misses variants and paraphrase; ambiguous acronyms |
+| Embeddings / NLP | Bi-encoder similarity to label definitions; candidate retrieval | Candidate generation, semantic routing | Similarity is not truth; uncalibrated; version drift |
+| Small models | ≤3B classifiers, OCR/document models (e.g. Chandra), late-interaction models, decision models | Disambiguation, reranking, low-cost classification; late-interaction gives finer similarity and confidence | Need labels/tuning; still confidently wrong |
+| LLM | Neurosymbolic classification into the closed ontology with evidence spans | Residual, ambiguity, proposals | Expensive, non-deterministic; validate every output |
+
+Run the cheapest rung that meets the precision target and escalate the remainder. Pin embedding/model versions; never mix index vectors across versions. In medical text, resolve abbreviations and look-alike drug names by code or definition, never by nearest-neighbour similarity alone.
+
+## 6. `none` and deferred proposals
+
+`none`/`null` is part of the label set from the start. It gives the model a lawful way to abstain instead of forcing the nearest wrong label and helps localise ontology gaps: a cluster of `none` on in-domain text points to a missing or too-narrow class; scattered `none` on irrelevant text is correct. Review and tally `none` items; do not discard them.
+
+Open the grammar for ontology proposals only after the closed baseline is measured:
+
+- Keep the label field closed. Add a separate proposal channel.
+- A proposal carries: candidate term, definition, parent/placement, evidence span, closest existing label, and why no current label fits.
+- Store proposals out of band (a review queue), never directly in the ontology or graph.
+- Review proposals against evidence and real usage; adopt as a versioned ontology change; re-run evaluation afterwards.
+- Proposals are hypotheses about gaps, not edits. The model does not change the schema.
+
+Do not enable proposals up front: the first pass must show where the closed ontology works and where it fails, otherwise proposals contaminate the measurement.
+
+## 7. From labels to graph
+
+Each document section or mention carries machine-readable frontmatter, which compiles into graph nodes and edges:
+
+| Field | Content |
+|---|---|
+| Identity | Document, edition, section path, checksum |
+| Classification | Ontology labels + ontology version |
+| Links | Concept identifiers / normalized targets |
+| Evidence | Page, span, quoted text |
+| Provenance | Rung/method, model version, confidence, timestamp |
+| Edge kind | Deterministic (lexicon/code) vs inferred (classifier/LLM) |
+
+The authored frontmatter is the source of truth; the graph is derived from it. Every edge carries provenance; no evidence, no edge. Validate on load: allowed types, endpoint/domain-range constraints, required evidence, duplicates/conflicts, ontology version compatibility, staleness. Expose parameterised query templates rather than letting the model write arbitrary Cypher; the model supplies parameters, the template fixes structure.
+
+## 8. Hierarchy and progressive disclosure
+
+The hierarchy is the control flow. Present the top-level spine first, choose or reject a branch, and only then expose the next level's smaller label set. The book's own structure (chapter → section) and deterministic anchors (TOC, index, exact lexicon hits) narrow the candidate ontology branches: a cardiology section does not need the oncology taxonomy.
+
+- Every branch has a condition; if no condition holds, record the gap rather than forcing a branch.
+- Show one layer at a time; load references only when the current layer names them.
+- Give each layer its applicable instructions, the deterministic command that produces its evidence, and the condition for the next layer.
+- Keep the true ontology as a DAG; the progressive-disclosure tree is a routing view with cross-links.
+
+Prior art in this repo: `.omp/skills/security-review/` (348 `SKILL.md` layers plus 6 `references/*.md`) uses root routing, `metadata.parent`/`when`/`order`/`group`/`see_also`/`provenance`/`run`/`next`, derived children tables, and a linter enforcing reachability and declared links. `crates/ssg/src/skills.rs` loads the same files as `Skill` nodes with `CHILD`/`SEE_ALSO`/`NEXT`/`TAUGHT_BY` edges and serves a layer through `queries/skill.toml` via `ssg query skill`.
+
+## 9. Semantic layers sit on top
+
+After the deterministic core exists:
+
+- Embeddings for semantic routing/search: sections, node descriptions and label definitions get vector indexes; queries seed which branch or passage to inspect. Similarity is recall, not an assertion.
+- kNN: candidate expansion and entity resolution. Treat a nearest neighbour as a hypothesis; assert identity only by code or definition.
+- Relational re-ranking: reorder semantic/keyword candidates using typed graph constraints — type compatibility, required relations, path distance, section context, provenance. Example query flow: question → link entities → typed graph query (`treats` + `contraindicated_in`) → evidence spans → answer with citations.
+
+These layers rank and retrieve over deterministic nodes and edges; they do not replace the schema, validation or joins.
+
+## 10. Acceptance checks
+
+- Held-out pages (not the pages used to design the ontology and prompts): per-class precision/recall, confusion pairs, deflection rate, `none` rate, coverage failures.
+- Per rung: acceptance rate, accuracy, escalation rate, cost and latency.
+- Graph: constraint violations, provenance coverage, staleness, reject queue.
+- End to end: question set with gold subgraphs; citation groundedness; clinical review and edition/version control.
