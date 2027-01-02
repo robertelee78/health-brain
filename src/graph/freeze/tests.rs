@@ -434,6 +434,85 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
 }
 
 #[test]
+fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -> Result<()> {
+    for (remedy, restriction, survives) in [
+        ("The ointment", "This ointment", true),
+        ("Sulphur ointment", "The ointment", true),
+        ("This ointment", "The sulphur ointment", true),
+        ("The ointment", "This remedy", false),
+        ("The ointment", "Both", false),
+    ] {
+        let s = source()?;
+        for (scan, text) in [
+            (
+                1,
+                format!("{remedy} relieves itching. Powder relieves pain."),
+            ),
+            (2, format!("{restriction} is forbidden in infants.")),
+        ] {
+            s.db.execute("UPDATE page SET body=? WHERE scan=?", (&text, scan))?;
+            s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article'),'$.pieces[0].span.end',?) WHERE json_extract(record,'$.pieces[0].span.scan')=?",(text.chars().count(),scan))?;
+        }
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut care = answer(
+            json!({"relation":"relieves_symptom","from_remedy":cite(remedy,1),"to_symptom":cite("itching",1)}),
+            "relieves",
+        );
+        care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("pain",1)},"predicate":cite("relieves",2),"qualifiers":[]}));
+        readings::source_fixture(&s, root, 0, &care)?;
+        let warning = |relation: &str| {
+            answer(
+                json!({"relation":relation,"from_intervention":cite(restriction,1),"to_restriction":cite("infants",1)}),
+                "is forbidden in",
+            )
+        };
+        readings::first_readings(
+            &s,
+            root,
+            1,
+            [&warning("caution"), &warning("contraindication")],
+        )?;
+        let plan = readings::mixed_plan(&s, root, 1)?;
+        let mut decisions = json!({});
+        let mut findings = json!({});
+        for key in plan["obligations"].as_array().unwrap() {
+            let key = key.as_str().unwrap();
+            let disposition = if key.starts_with("reading:") {
+                "rejected"
+            } else {
+                "withheld_dispute"
+            };
+            decisions[key] = json!({"disposition":disposition,"evidence":plan["pieces"],"rationale":"Conflicting restriction."});
+            findings[format!("decision:{key}")] = json!({"supported":true,"entailment":"Restriction disputed","qualifications":"Infants","evidence":plan["pieces"]});
+        }
+        let folder = root.join(digest(b"b"));
+        fs::write(folder.join("source-draft.json"),json!({"binding":plan["binding"],"author":"A","claims":[],"patterns":[],"decisions":decisions}).to_string())?;
+        let ready = readings::mixed_plan(&s, root, 1)?;
+        fs::write(
+            folder.join("source-check.json"),
+            json!({"draft_sha256":ready["draft_sha256"],"reviewer":"B","findings":findings})
+                .to_string(),
+        )?;
+        let mut request = args(root);
+        request.coverage = true;
+        let snapshot = rebuild(&s, &request)?;
+        let ledger = projection::mount(&s, snapshot)?;
+        let retained: Vec<_> = ledger
+            .claims
+            .values()
+            .map(|c| c.subject[0].quote.as_str())
+            .collect();
+        assert_eq!(
+            retained,
+            if survives { vec!["Powder"] } else { vec![] },
+            "{remedy} / {restriction}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_withheld_attachment_invalidates_its_parent_but_not_other_pattern_members() -> Result<()> {
     let s = source()?;
     let dir = tempfile::tempdir()?;

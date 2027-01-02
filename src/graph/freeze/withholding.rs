@@ -10,35 +10,72 @@ fn overlaps(a: Slice, b: Slice) -> bool {
 // Shared wording may veto a preview within one article. It never creates
 // identity or a positive relationship between occurrences.
 #[derive(Default)]
-struct Restrictions {
-    names: BTreeSet<String>,
-    unbounded: bool,
+struct Restrictions<'a> {
+    anchors: Vec<Vec<Name>>,
+    care: Vec<(&'a String, Vec<Name>)>,
 }
 
-fn wording(text: &str) -> Option<String> {
-    let mut name = crate::graph::identity::lookup::words(text);
-    if let Some((article, _)) = name.split_once(' ')
-        && matches!(article, "the" | "a" | "an")
-    {
-        name.drain(..=article.len());
+struct Name {
+    words: String,
+    referential: bool,
+}
+
+impl Name {
+    fn parse(text: &str) -> Option<Self> {
+        let mut words = crate::graph::identity::lookup::words(text);
+        let mut referential = false;
+        while let Some((first, _)) = words.split_once(' ') {
+            match first {
+                "a" | "an" => (),
+                "the" | "this" | "that" | "these" | "those" | "such" | "said" | "same" | "its"
+                | "their" | "both" | "either" => referential = true,
+                _ => break,
+            }
+            words.drain(..=first.len());
+        }
+        (!matches!(
+            words.as_str(),
+            "" | "it"
+                | "its"
+                | "this"
+                | "that"
+                | "these"
+                | "those"
+                | "they"
+                | "them"
+                | "their"
+                | "which"
+                | "former"
+                | "latter"
+                | "same"
+                | "both"
+                | "such"
+                | "one"
+                | "either"
+                | "said"
+                | "the"
+        ))
+        .then_some(Self { words, referential })
     }
-    (!matches!(
-        name.as_str(),
-        "" | "it"
-            | "its"
-            | "this"
-            | "that"
-            | "these"
-            | "those"
-            | "they"
-            | "them"
-            | "their"
-            | "which"
-            | "former"
-            | "latter"
-            | "same"
-    ))
-    .then_some(name)
+
+    fn shortened(&self, other: &Self) -> bool {
+        self.referential
+            && other
+                .words
+                .strip_suffix(&self.words)
+                .is_some_and(|prefix| prefix.ends_with(' '))
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        self.words == other.words || self.shortened(other) || other.shortened(self)
+    }
+}
+
+fn names(anchors: &[crate::graph::Evidence]) -> Vec<Name> {
+    anchors
+        .iter()
+        .filter_map(|e| Name::parse(&e.quote))
+        .collect()
 }
 
 fn intervention(claim: &Value, role: &str) -> Result<Vec<crate::graph::Evidence>> {
@@ -55,34 +92,26 @@ fn intervention(claim: &Value, role: &str) -> Result<Vec<crate::graph::Evidence>
     Ok(anchors)
 }
 
-impl Restrictions {
-    fn add(&mut self, anchors: &[crate::graph::Evidence]) {
-        let mut named = false;
-        for name in anchors.iter().filter_map(|e| wording(&e.quote)) {
-            named = true;
-            self.names.insert(name);
-        }
-        self.unbounded |= !named;
-    }
-
-    fn blocks(&self, claim: &Value, relation: registry::Relation) -> Result<bool> {
-        if self.unbounded {
-            return Ok(true);
-        }
-        let role = if relation.definition().to == "to_care" {
-            "object"
-        } else {
-            "subject"
-        };
-        let anchors = intervention(claim, role)?;
-        let mut named = false;
-        for name in anchors.iter().filter_map(|e| wording(&e.quote)) {
-            if self.names.contains(&name) {
-                return Ok(true);
+impl<'a> Restrictions<'a> {
+    fn exclude(self, pending: &mut Vec<&'a String>) {
+        // Resolve against the complete article, not the order of ledger IDs.
+        // A bare pronoun or unmatched anaphoric description is not evidence
+        // that any of the article's care claims is outside the restriction.
+        for anchors in &self.anchors {
+            let mut matched = false;
+            for (id, care) in &self.care {
+                if care.iter().any(|c| anchors.iter().any(|a| a.matches(c))) {
+                    matched = true;
+                    pending.push(*id);
+                } else if care.is_empty() {
+                    pending.push(*id);
+                }
             }
-            named = true;
+            if !matched && anchors.iter().all(|a| a.referential) {
+                pending.extend(self.care.iter().map(|(id, _)| *id));
+                break;
+            }
         }
-        Ok(!named)
     }
 }
 
@@ -139,7 +168,8 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                     articles
                         .entry(u.path.get(..2).context("unbounded intervention")?)
                         .or_default()
-                        .add(&anchors);
+                        .anchors
+                        .push(names(&anchors));
                     for e in anchors {
                         restrictions.entry(e.unit).or_default().push(e.span);
                     }
@@ -165,8 +195,8 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         return Ok(());
     }
     for u in units {
-        if let Some(article) = u.path.get(..2).and_then(|path| articles.get(path)) {
-            care_scope.insert(&u.id, article);
+        if let Some(path) = u.path.get(..2).filter(|path| articles.contains_key(*path)) {
+            care_scope.insert(&u.id, path);
         }
         if let Some(spans) = notices.get(&u.id) {
             let notices = m.disputed_pieces.entry(u.id.clone()).or_default();
@@ -213,11 +243,18 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                         .get(&e.unit)
                         .is_some_and(|anchors| anchors.iter().any(|&span| overlaps(e.span, span)))
                 });
-                for article in r.proofs.keys().filter_map(|u| care_scope.get(u)) {
-                    if affected_care || article.blocks(&r.value, relation)? {
-                        affected_care = true;
-                        break;
-                    }
+                for path in r.proofs.keys().filter_map(|u| care_scope.get(u)) {
+                    let role = if relation.definition().to == "to_care" {
+                        "object"
+                    } else {
+                        "subject"
+                    };
+                    let anchors = intervention(&r.value, role)?;
+                    articles
+                        .get_mut(*path)
+                        .context("missing care scope")?
+                        .care
+                        .push((id, names(&anchors)));
                 }
             }
         }
@@ -245,6 +282,9 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
             pending.push(id);
         }
     }
+    for article in articles.into_values() {
+        article.exclude(&mut pending);
+    }
     while let Some(id) = pending.pop() {
         if !m.withheld_dependents.insert(id.clone()) {
             continue;
@@ -266,32 +306,4 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         !postings.is_empty()
     });
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_repeated_name_or_antecedent_protects_only_its_intervention() -> Result<()> {
-        let span = |quote: &str, scan| {
-            json!({"unit":"u","revision":"r","quote":quote,
-            "span":{"scan":scan,"start":0,"end":quote.chars().count()}})
-        };
-        let care = |name: &str| json!({"subject":[span(name,1)],"qualifiers":[]});
-        let restriction = json!({"subject":[span("It",2)],"qualifiers":[{"target":"subject",
-            "detail":{"kind":"inherited_scope"},"evidence":[span("the syrup",2)]}]});
-        let mut scope = Restrictions::default();
-        scope.add(&intervention(&restriction, "subject")?);
-        let relation = registry::Relation::RelievesSymptom;
-        assert!(scope.blocks(&care("Syrup"), relation)?);
-        assert!(!scope.blocks(&care("the powder"), relation)?);
-        assert!(scope.blocks(
-            &json!({"object":[span("Syrup",1)],"qualifiers":[]}),
-            registry::Relation::Procedure
-        )?);
-        scope.add(&intervention(&care("it"), "subject")?);
-        assert!(scope.blocks(&care("the powder"), relation)?);
-        Ok(())
-    }
 }
