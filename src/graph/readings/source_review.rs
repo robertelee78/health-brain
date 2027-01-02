@@ -550,7 +550,14 @@ struct ReviewPath {
 impl ReviewPath {
     fn read(&self, w: &Window) -> Result<(String, Draft, Entries)> {
         let current = draft(w, &self.path, &self.plan)?;
-        if let Some((records, contributors, _)) = &self.prior {
+        if let Some((records, contributors, prior)) = &self.prior {
+            if prior.get("correction_of").is_some() {
+                ensure!(
+                    current.2.len() > records.len()
+                        && records.keys().all(|key| current.2.contains_key(key)),
+                    "supplement must preserve corrected records and add an omission"
+                );
+            }
             ensure!(
                 records.keys().ne(current.2.keys()),
                 "correction requires changed source records"
@@ -577,8 +584,8 @@ struct Dispute {
     reviewer: String,
 }
 
-fn dispute(w: &Window, root: &Path, plan: &Plan) -> Result<Dispute> {
-    let bytes = fs::read(root.join(DRAFT))?;
+fn dispute(w: &Window, root: &Path, dir: &Path, plan: &Plan) -> Result<Dispute> {
+    let bytes = fs::read(dir.join(DRAFT))?;
     let sha = digest(&bytes);
     let Unique(value) = serde_json::from_slice(&bytes)?;
     let mut old: Draft = serde_json::from_value(value)?;
@@ -599,7 +606,7 @@ fn dispute(w: &Window, root: &Path, plan: &Plan) -> Result<Dispute> {
     for (id, c) in claims {
         records.insert(id, serde_json::to_value(c)?);
     }
-    let (receipt, reviewer) = independent::disputed(w, root, &sha, &old, &records)?;
+    let (receipt, reviewer) = independent::disputed(w, root, dir, &sha, &old, &records)?;
     Ok(Dispute {
         sha,
         old,
@@ -610,26 +617,45 @@ fn dispute(w: &Window, root: &Path, plan: &Plan) -> Result<Dispute> {
 }
 
 fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
-    let mut plan = inventory(pair, w, root)?;
-    let path = root.join("correction");
-    if !path.try_exists()? {
-        return Ok(ReviewPath {
-            path: root.to_owned(),
-            plan,
-            prior: None,
-        });
+    let mut review = ReviewPath {
+        path: root.to_owned(),
+        plan: inventory(pair, w, root)?,
+        prior: None,
+    };
+    // An independent check of a correction can uncover a different omission.
+    // Preserve the corrected records and bind the complete history. Never
+    // reissue a check on an unchanged draft or bypass a previous verdict.
+    while review.path.join("correction").try_exists()? {
+        ensure!(
+            !review.path.join(CHECK).try_exists()?,
+            "conflicting correction"
+        );
+        if let Some((_, _, previous)) = &review.prior {
+            ensure!(
+                previous.get("correction_of").is_none(),
+                "repeated supplement"
+            );
+            review.read(w)?;
+        }
+        review = resolve(w, root, review)?;
     }
-    ensure!(
-        !root.join(CHECK).try_exists()? && !path.join("correction").try_exists()?,
-        "conflicting or repeated correction"
-    );
+    Ok(review)
+}
+
+fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
+    let ReviewPath {
+        path: dir,
+        mut plan,
+        prior: history,
+    } = review;
+    let path = dir.join("correction");
     let Dispute {
         sha,
         old,
         records,
         receipt,
         reviewer,
-    } = dispute(w, root, &plan)?;
+    } = dispute(w, root, &dir, &plan)?;
     let Unique(value) = serde_json::from_slice(&fs::read(path.join("resolution.json"))?)?;
     let resolution: Resolution = serde_json::from_value(value)?;
     ensure!(
@@ -648,7 +674,10 @@ fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
     citations(w, &resolution.evidence)?;
     let mut contributors: BTreeSet<_> = old.contributors.into_iter().collect();
     contributors.insert(reviewer);
-    let prior = json!({"resolution":resolution,"verification":receipt,"draft":serde_json::from_slice::<Value>(&fs::read(root.join(DRAFT))?)?});
+    let mut prior = json!({"resolution":resolution,"verification":receipt,"draft":serde_json::from_slice::<Value>(&fs::read(dir.join(DRAFT))?)?});
+    if let Some((_, _, previous)) = history {
+        prior["correction_of"] = previous;
+    }
     plan.binding = digest(&serde_json::to_vec(&(&plan.binding, &prior))?);
     Ok(ReviewPath {
         path,
@@ -713,7 +742,8 @@ pub(in crate::graph) fn exclusion(
 }
 
 pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
-    let review = review_path(pair, w, dir)?;
+    let root = dir;
+    let review = review_path(pair, w, root)?;
     let p = &review.plan;
     let dir = &review.path;
     let mut output = json!({"method":METHOD,"status":"inspection_only","binding":p.binding,"directory":dir,"obligations":p.obligations,"pieces":p.pieces,"original":p.original});
@@ -748,9 +778,8 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
         output["extraction"] = result.clone();
     }
     if dir.join(DRAFT).try_exists()? {
-        if review.prior.is_none()
-            && independent::attempted(dir)?
-            && let Ok(previous) = dispute(w, dir, p)
+        if independent::attempted(dir)?
+            && let Ok(previous) = dispute(w, root, dir, p)
         {
             output["disputed_receipt_sha256"] =
                 json!(digest(&serde_json::to_vec(&previous.receipt)?));
@@ -804,9 +833,13 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
             && !review
                 .prior
                 .as_ref()
-                .is_some_and(|(_, _, prior)| prior["resolution"]["owner"]
-                    .as_str()
-                    .is_some_and(|owner| identity(owner) == reviewer)),
+                .is_some_and(
+                    |(_, _, prior)| [prior, &prior["correction_of"]].iter().any(|item| {
+                        item["resolution"]["owner"]
+                            .as_str()
+                            .is_some_and(|owner| identity(owner) == reviewer)
+                    })
+                ),
         "independent reviewer required"
     );
     for (id, record) in &records {

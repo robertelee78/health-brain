@@ -416,11 +416,12 @@ fn reference_rows_require_unique_complete_citations() -> Result<()> {
 pub(super) fn disputed(
     w: &Window,
     root: &Path,
+    dir: &Path,
     sha: &str,
     d: &Draft,
     records: &Entries,
 ) -> Result<(Value, String)> {
-    let (req, receipt, result) = bound_response(w, root, root, sha, d, records)?;
+    let (req, receipt, result) = bound_response(w, root, dir, sha, d, records)?;
     ensure!(
         result["issues"]
             .as_array()
