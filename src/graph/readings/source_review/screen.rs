@@ -35,7 +35,7 @@ fn extract(source: &Source, ids: &[String]) -> Result<Value> {
     let mut articles = BTreeSet::new();
     for u in &units {
         if wanted.remove(&u.id) {
-            articles.insert(u.path.get(..2).context("missing article path")?);
+            articles.insert(crate::graph::context_path(u).context("missing article path")?);
         }
     }
     ensure!(wanted.is_empty(), "unknown development ID");
@@ -47,7 +47,7 @@ fn extract(source: &Source, ids: &[String]) -> Result<Value> {
     let mut total = 0usize;
     let mut untouched = 0usize;
     for (i, u) in units.iter().enumerate() {
-        if !u.path.get(..2).is_some_and(|a| articles.contains(a)) {
+        if !crate::graph::context_path(u).is_some_and(|a| articles.contains(a)) {
             continue;
         }
         let w = Window::new(source, &units, i)?;

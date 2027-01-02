@@ -750,6 +750,32 @@ fn whole_source_ledger_replays_to_the_same_reviewed_question_paths() -> Result<(
 }
 
 #[test]
+fn chapter_only_material_is_a_separate_review_context() -> Result<()> {
+    let s = source()?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter'))",
+        [],
+    )?;
+    let tmp = tempfile::tempdir()?;
+    let mut request = args(tmp.path());
+    request.coverage = true;
+    let empty = json!({"none":true,"reason":"no_relevant_assertion","flags":[],"changes":[],"claims":[],"patterns":[]});
+    readings::source_fixture(&s, tmp.path(), 0, &empty)?;
+    request.unit.truncate(1);
+    assert!(projection::mount(&s, rebuild(&s, &request)?).is_err());
+    readings::source_fixture(&s, tmp.path(), 1, &empty)?;
+    request.unit.clear();
+    request.edition = true;
+    let full = rebuild(&s, &request)?;
+    assert_eq!(
+        coverage::report(&s, &full, true)?["articles"][0]["summary"]["units"],
+        2
+    );
+    assert!(projection::mount(&s, full)?.claims.is_empty());
+    Ok(())
+}
+
+#[test]
 fn lookup_projection_requires_all_article_units_and_independent_reviews() -> Result<()> {
     let source = source()?;
     source.db.execute(

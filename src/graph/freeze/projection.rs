@@ -12,15 +12,11 @@ pub(super) fn mount(source: &Source, snapshot: Snapshot) -> Result<Ledger> {
     let mut articles = BTreeSet::new();
     for unit in &units {
         if manifest.reviews.contains_key(&unit.id) {
-            articles.insert(unit.path.get(..2).context("missing article scope")?);
+            articles.insert(crate::graph::context_path(unit).context("missing article scope")?);
         }
     }
     for unit in &units {
-        if unit
-            .path
-            .get(..2)
-            .is_some_and(|path| articles.contains(path))
-        {
+        if crate::graph::context_path(unit).is_some_and(|path| articles.contains(path)) {
             ensure!(
                 manifest.reviews.contains_key(&unit.id),
                 "missing governing article unit {}",

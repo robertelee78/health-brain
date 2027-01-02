@@ -237,7 +237,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                 {
                     let (anchors, labels) = intervention(claim, "subject")?;
                     articles
-                        .entry(u.path.get(..2).context("unbounded intervention")?)
+                        .entry(crate::graph::context_path(u).context("unbounded intervention")?)
                         .or_default()
                         .anchors
                         .push(labels);
@@ -259,14 +259,16 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
         let mut spans = Vec::new();
         cards::collect(disputed, &mut spans)?;
         if cards::priority(disputed, &spans) {
-            broad.insert(u.path.get(..2).context("unbounded high-risk conflict")?);
+            broad.insert(crate::graph::context_path(u).context("unbounded high-risk conflict")?);
         }
     }
     if candidates.is_empty() {
         return Ok(());
     }
     for u in units {
-        if let Some(path) = u.path.get(..2).filter(|path| articles.contains_key(*path)) {
+        if let Some(path) =
+            crate::graph::context_path(u).filter(|path| articles.contains_key(*path))
+        {
             care_scope.insert(&u.id, path);
         }
         if let Some(spans) = notices.get(&u.id) {
@@ -279,7 +281,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                 }
             }
         }
-        if u.path.get(..2).is_some_and(|path| broad.contains(path)) {
+        if crate::graph::context_path(u).is_some_and(|path| broad.contains(path)) {
             ensure!(
                 m.reviews.contains_key(&u.id),
                 "missing governing article unit {}",

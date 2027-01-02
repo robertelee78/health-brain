@@ -39,6 +39,12 @@ pub struct Source {
     revision: String,
 }
 
+// Chapter introductions and standalone indexes have no article heading.
+// Their exact one-element context is distinct from every named article.
+fn context_path(unit: &Unit) -> Option<&[String]> {
+    (!unit.path.is_empty()).then(|| &unit.path[..unit.path.len().min(2)])
+}
+
 impl Source {
     pub fn open(path: &Path) -> Result<Self> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
