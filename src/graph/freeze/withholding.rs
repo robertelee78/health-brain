@@ -22,6 +22,13 @@ struct Name {
 }
 
 impl Name {
+    fn generic(&self) -> bool {
+        matches!(
+            self.words.as_str(),
+            "remedy" | "treatment" | "medicine" | "preparation" | "drug" | "measure"
+        )
+    }
+
     fn explicit(&self) -> bool {
         self.inherited || !self.referential
     }
@@ -117,33 +124,27 @@ impl<'a> Restrictions<'a> {
         let mut antecedents = Vec::new();
         for anchors in &self.anchors {
             let named = anchors.iter().any(Name::explicit);
-            let bounded = anchors.iter().any(|a| !a.inherited && !a.referential);
+            let bounded = anchors
+                .iter()
+                .any(|a| !a.inherited && !a.referential && !a.generic());
             let mut matched = false;
             for (id, care) in &self.care {
                 let explicit = named && care.iter().any(Name::explicit);
                 if care.iter().any(|c| {
                     (!explicit || c.explicit())
-                        && anchors
-                            .iter()
-                            .any(|a| (!explicit || a.explicit()) && a.matches(c))
+                        && anchors.iter().any(|a| {
+                            (!explicit || a.explicit())
+                                && !a.generic()
+                                && !c.generic()
+                                && a.matches(c)
+                        })
                 }) {
+                    // Repetition of "this remedy" never isolates a restriction.
                     matched = true;
                     if reached.insert(*id) {
                         antecedents.extend(care.iter().filter(|c| c.explicit()));
                     }
-                } else if !care.iter().any(Name::explicit)
-                    && care.iter().all(|n| {
-                        matches!(
-                            n.words.as_str(),
-                            "remedy"
-                                | "treatment"
-                                | "medicine"
-                                | "preparation"
-                                | "drug"
-                                | "measure"
-                        )
-                    })
-                {
+                } else if care.iter().all(Name::generic) {
                     reached.insert(*id);
                 }
             }
