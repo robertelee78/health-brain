@@ -501,6 +501,12 @@ review, deduplicates shared claims and reports untouched source spans and
 escalations. An anchored span is not proof of meaning or completeness.
 The new file is inspection-only, never a blind result or an approved ledger.
 
+New `--extract-residual` requests use the same heading-based branch as
+`--grammar auto`. Mixed or unknown cues retain the full vocabulary. The
+reader still sees the whole article. A branch-only result, including `none`,
+leaves every piece subject to source review; it does not trigger another
+model call. Historical attempts replay under their original grammar.
+
 Use private benchmark inputs only. The source reference, predictions and report
 are not part of the installed book. `benchmark` replays the frozen trial offline;
 it does not make another model call. Keep its output away from readers.

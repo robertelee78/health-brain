@@ -39,7 +39,16 @@ fn native(node: &mut Value) {
     }
 }
 
-fn request(w: &Window) -> Result<(Value, String, String)> {
+const ROUTED: &str = "source-residual:2";
+
+struct Request {
+    binding: Value,
+    prompt: String,
+    schema: Value,
+    decoder: Value,
+}
+
+fn request(w: &Window, method: &str) -> Result<Request> {
     let unit = w.parts["target"].unit;
     ensure!(
         unit.scoped && unit.unresolved.is_empty(),
@@ -51,12 +60,34 @@ fn request(w: &Window) -> Result<(Value, String, String)> {
     );
     let causes = causes::candidates(w)?;
     let orders = temporal::extract(w)?;
-    let mut routed = routing::request(w, "all")?;
-    let mut schema = object(json!({"reading":routed["schema"].take()}));
-    native(&mut schema);
+    // Historical attempts used the full ontology. Replay their exact decoder,
+    // never validate a new branch-only response against the wider schema.
+    let mode = match method {
+        "source-residual:1" => "all",
+        ROUTED => "auto",
+        _ => anyhow::bail!("unknown source extraction method"),
+    };
+    let mut routed = routing::request(w, mode)?;
+    let schema = routed["schema"].take();
     let prompt = routed.to_string();
-    let binding = json!({"method":"source-residual:1","author":AUTHOR,"source":w.source.revision,"unit":unit.id,"registry":registry::pin(),"deterministic":digest(&serde_json::to_vec(&(METHOD,causes,orders))?),"request":digest(&serde_json::to_vec(&(&prompt,&schema,transport::review_policy()))?)});
-    Ok((binding, prompt, schema.to_string()))
+    let mut binding = json!({"method":method,"author":AUTHOR,"source":w.source.revision,"unit":unit.id,"registry":registry::pin(),"deterministic":digest(&serde_json::to_vec(&(METHOD,causes,orders))?)});
+    if method == ROUTED {
+        binding["branch"] = routed["branch"].take();
+        binding["scope"] = routed["scope"].take();
+    }
+    let mut decoder = object(json!({"reading":schema}));
+    native(&mut decoder);
+    binding["request"] = json!(digest(&serde_json::to_vec(&(
+        &prompt,
+        &decoder,
+        transport::review_policy()
+    ))?));
+    Ok(Request {
+        binding,
+        prompt,
+        schema,
+        decoder,
+    })
 }
 
 pub(in crate::graph::readings) fn extract(
@@ -78,13 +109,18 @@ pub(in crate::graph::readings) fn extract(
         }
     }
     inventory(pair, w, dir)?;
-    let (binding, prompt, schema) = request(w)?;
+    let Request {
+        binding,
+        prompt,
+        decoder,
+        ..
+    } = request(w, ROUTED)?;
     let start = json!({"binding":binding,"started":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs()});
     fs::create_dir_all(dir)?;
     store(&dir.join(START), &start)?;
     let time = std::time::Instant::now();
     let (provider, model) = AUTHOR.split_once('/').unwrap();
-    match send(provider, model, &prompt, &schema) {
+    match send(provider, model, &prompt, &decoder.to_string()) {
         Ok(m) => store(
             &dir.join(ANSWER),
             &json!({"start":start,"message":transport::answer(&m),"elapsed_ms":time.elapsed().as_millis()}),
@@ -111,7 +147,12 @@ pub(super) fn load(w: &Window, dir: &Path) -> Result<Option<Value>> {
     let Unique(start) = serde_json::from_slice(&fs::read(dir.join(START))?)?;
     let Unique(receipt) =
         serde_json::from_slice(&fs::read(dir.join(ANSWER)).context("unfinished extraction")?)?;
-    let (binding, _, _) = request(w)?;
+    let method = start["binding"]["method"]
+        .as_str()
+        .context("missing source extraction method")?;
+    let Request {
+        binding, schema, ..
+    } = request(w, method)?;
     let msg = &receipt["message"];
     let (provider, model) = AUTHOR.split_once('/').unwrap();
     ensure!(
@@ -131,10 +172,7 @@ pub(super) fn load(w: &Window, dir: &Path) -> Result<Option<Value>> {
         "invalid extraction envelope"
     );
     let raw = payload["reading"].take();
-    ensure!(
-        conforms(&raw, &routing::request(w, "all")?["schema"]),
-        "schema failure; not an abstention"
-    );
+    ensure!(conforms(&raw, &schema), "schema failure; not an abstention");
     let result = match Reading::parse(&raw, w) {
         Ok(report) => {
             let mut checks = BTreeMap::new();
@@ -242,6 +280,43 @@ mod tests {
         assert!(plan(&pair, &w, root).is_err());
         Ok(())
     }
+    #[test]
+    fn routed_receipts_cannot_widen_their_grammar_or_clear_unread_work() -> Result<()> {
+        let s = fixture()?;
+        s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Illness','Treatment'))", [])?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let pair = Pair::new(&w, None)?;
+        let old = request(&w, "source-residual:1")?;
+        assert!(conforms(&sign(), &old.schema));
+        assert!(old.binding.get("branch").is_none());
+        let dir = tempfile::tempdir()?;
+        let invalid = extract(&pair, &w, dir.path(), |provider, model, prompt, _| {
+            let task: Value = serde_json::from_str(prompt)?;
+            assert_eq!(task["branch"], "care");
+            assert_eq!(task["scope"], "branch_only");
+            transport::synthetic(provider, model, &json!({"reading":sign()}).to_string())
+        });
+        assert!(invalid.unwrap_err().to_string().contains("schema failure"));
+        let fresh = tempfile::tempdir()?;
+        let none = json!({"none":true,"reason":"no_relevant_assertion","claims":[],"patterns":[],"flags":[],"changes":[]});
+        let plan = extract(&pair, &w, fresh.path(), |provider, model, _, _| {
+            transport::synthetic(provider, model, &json!({"reading":none}).to_string())
+        })?;
+        assert_eq!(
+            plan["extraction"]["receipt"]["start"]["binding"]["branch"],
+            "care"
+        );
+        assert!(
+            plan["obligations"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("piece:0"))
+        );
+        assert!(project(&pair, &w, fresh.path()).is_err());
+        Ok(())
+    }
+
     #[test]
     fn extracted_candidates_are_not_approvals_or_retry_permissions() -> Result<()> {
         let s = fixture()?;

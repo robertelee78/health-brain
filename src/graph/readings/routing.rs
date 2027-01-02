@@ -54,7 +54,7 @@ fn route(path: &[String], text: &str) -> Branch {
             .as_str()
         {
             "signs" | "symptoms" | "diagnosis" | "examination" => Branch::Observation,
-            "causes" | "course" | "prognosis" => Branch::Course,
+            "cause" | "causes" | "course" | "prognosis" => Branch::Course,
             "treatment" | "remedies" | "care" => Branch::Care,
             "preparation" | "directions" | "ingredients" => Branch::Preparation,
             _ => continue,
@@ -128,6 +128,9 @@ mod tests {
         path.push("Symptoms".into());
         assert_eq!(route(&path, "***Treatment.***—At first ..."), Branch::All);
         assert_eq!(route(&path, "Fever"), Branch::Observation);
+        path[2] = "Cause".to_owned();
+        assert_eq!(route(&path, "Fever"), Branch::Course);
+        assert_eq!(route(&path, "***Symptoms.***—Fever"), Branch::All);
     }
     #[test]
     fn branch_excludes_wrong_role_but_never_forces_a_positive() -> Result<()> {
