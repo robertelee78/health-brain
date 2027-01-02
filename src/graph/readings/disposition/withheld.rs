@@ -121,18 +121,31 @@ pub(in crate::graph) fn disputed_spans(
             cards::collect(&claim["subject"], &mut spans)?;
         }
         cards::collect(&claim["predicate"], &mut spans)?;
-        cards::collect(&claim["object"], &mut spans)?;
+        let mut inherited = Vec::new();
         for q in claim["qualifiers"]
             .as_array()
             .context("missing qualifiers")?
         {
-            if q["detail"]["kind"] != "inherited_scope"
-                || other
-                    .is_some_and(|c| !c["qualifiers"].as_array().is_some_and(|qs| qs.contains(q)))
+            if q["detail"]["kind"] == "inherited_scope"
+                && other.is_none_or(|c| c["qualifiers"].as_array().is_some_and(|qs| qs.contains(q)))
             {
+                cards::collect(q, &mut inherited)?;
+            } else {
                 cards::collect(q, &mut spans)?;
             }
         }
+        let mut objects = Vec::new();
+        cards::collect(&claim["object"], &mut objects)?;
+        let disputed_object = other.is_some_and(|c| c["object"] != claim["object"]);
+        spans.extend(objects.into_iter().filter(|e| {
+            disputed_object
+                || !inherited.iter().any(|scope| {
+                    scope.unit == e.unit
+                        && scope.span.scan == e.span.scan
+                        && scope.span.start <= e.span.start
+                        && e.span.end <= scope.span.end
+                })
+        }));
     }
     Ok(spans)
 }

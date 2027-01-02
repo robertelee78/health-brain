@@ -434,6 +434,49 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
 }
 
 #[test]
+fn a_withheld_attachment_invalidates_its_parent_but_not_other_pattern_members() -> Result<()> {
+    let s = source()?;
+    let dir = tempfile::tempdir()?;
+    let empty = json!({"reason":"no_relevant_assertion","none":true,"claims":[],"flags":[],"changes":[],"patterns":[]});
+    readings::source_fixture(&s, dir.path(), 0, &sequence())?;
+    readings::first_readings(&s, dir.path(), 1, [&outcome(), &empty])?;
+    let mut request = args(dir.path());
+    request.coverage = true;
+    let mut m = rebuild(&s, &request)?.manifest;
+    let members = m
+        .records
+        .iter()
+        .filter(|(k, _)| k.starts_with("claim:"))
+        .map(|(id, _)| id.clone())
+        .collect::<Vec<_>>();
+    let trigger = m.reviews["b"].audit["original"]["disputed"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| !v.is_null())
+        .unwrap()["object"]
+        .clone();
+    m.records.insert(
+        "claim:stop".into(),
+        Record {
+            value: json!({"relation":"stop_when","object":trigger}),
+            requires: BTreeSet::from([members[0].clone()]),
+            proofs: BTreeMap::from([("a".into(), String::new())]),
+        },
+    );
+    withholding::apply(&mut m, &s.units()?)?;
+    assert_eq!(m.records.keys().collect::<Vec<_>>(), [&members[1]]);
+    assert!(m.withheld_dependents.contains("claim:stop"));
+    assert!(m.withheld_dependents.contains(&members[0]));
+    assert!(!m.index["to_sign"]["a"].contains(&members[0]));
+    Ok(())
+}
+#[test]
 fn reviewed_empty_text_is_discoverable_but_never_an_assertion() -> Result<()> {
     let s = source()?;
     for (scan, word) in [(1, "Édition I."), (2, "Édition II.")] {

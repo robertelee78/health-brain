@@ -16,6 +16,7 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
     // restriction may be printed in another unit, even on a different scan.
     let mut notices = BTreeMap::<String, Vec<(Slice, &str)>>::new();
     let mut conflicts = BTreeMap::<String, Vec<(&String, Slice)>>::new();
+    let mut restrictions = BTreeMap::<String, Vec<Slice>>::new();
     for u in units {
         let Some(proof) = m.reviews.get(&u.id) else {
             continue;
@@ -36,6 +37,29 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                     e.unit
                 );
                 notices.entry(e.unit).or_default().push((e.span, reason));
+            }
+            // A shared intervention is material to a disputed restriction,
+            // unlike an ordinary shared subject or inherited condition.
+            for claim in disputed[id].as_array().context("missing disputed pair")? {
+                use registry::Relation::*;
+                if claim["relation"].is_string()
+                    && matches!(
+                        registry::Relation::deserialize(&claim["relation"])?,
+                        StopWhen
+                            | ChangeWhen
+                            | Caution
+                            | Contraindication
+                            | AdverseEffect
+                            | AvoidCombination
+                            | AfterFailure
+                    )
+                {
+                    let mut anchors = Vec::new();
+                    cards::collect(&claim["subject"], &mut anchors)?;
+                    for e in anchors {
+                        restrictions.entry(e.unit).or_default().push(e.span);
+                    }
+                }
             }
             for e in readings::disputed_spans(&disputed[id], disputed, reason)? {
                 conflicts.entry(e.unit).or_default().push((&u.id, e.span));
@@ -85,10 +109,24 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                 "dangling reviewed link {id} requires {key}"
             );
             dependents.entry(key).or_default().push(id);
+            // A care preview cannot outlive one of its attached restrictions
+            // or steps. Pattern membership, in contrast, is one-way.
+            if id.starts_with("claim:") && m.records.contains_key(key) {
+                dependents.entry(id).or_default().push(key);
+            }
         }
         let mut evidence = Vec::new();
         cards::collect(&r.value, &mut evidence)?;
+        let affected_care = !restrictions.is_empty()
+            && id.starts_with("claim:")
+            && registry::Relation::deserialize(&r.value["relation"])?.care_target()
+            && evidence.iter().any(|e| {
+                restrictions
+                    .get(&e.unit)
+                    .is_some_and(|anchors| anchors.iter().any(|&span| overlaps(e.span, span)))
+            });
         if candidates.contains(id)
+            || affected_care
             || r.requires.iter().any(|k| candidates.contains(k))
             || evidence.iter().any(|e| scope.contains(e.unit.as_str()))
             || evidence.iter().any(|e| {
