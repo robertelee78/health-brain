@@ -44,16 +44,29 @@ pub(super) fn attempted(dir: &Path) -> Result<bool> {
         || dir.join(ANSWER).try_exists()?)
 }
 pub(super) fn model_identity(name: &str) -> bool {
-    let key = name.trim().to_ascii_lowercase();
-    REVIEWERS.iter().any(|(alias, ..)| key == *alias)
-        || registered().any(|(provider, model, family)| {
-            [provider, model, family]
-                .iter()
-                .any(|s| key.eq_ignore_ascii_case(s))
-                || key
-                    .split_once('/')
-                    .is_some_and(|(p, m)| p == provider && m.eq_ignore_ascii_case(model))
-        })
+    let key: String = name
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    // Human routes must not launder an unregistered version, provider-qualified
+    // name or effort suffix into a human attestation. This is deliberately
+    // broader than the registry used to authorize actual model calls.
+    let prefixed = |prefix: &str| {
+        key.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    };
+    REVIEWERS.iter().any(|(alias, ..)| prefixed(alias))
+        || registered()
+            .any(|(provider, model, family)| [provider, model, family].iter().any(|s| prefixed(s)))
+        || [
+            "openai", "claude", "deepseek", "gemini", "google", "mistral", "qwen",
+        ]
+        .iter()
+        .any(|prefix| prefixed(prefix))
+        || key
+            .strip_prefix('k')
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 struct Request {
@@ -461,6 +474,13 @@ fn reference_rows_require_unique_complete_citations() -> Result<()> {
     Ok(())
 }
 
+pub(super) struct Disputed {
+    pub receipt: Value,
+    pub reviewer: String,
+    pub negative_ids: BTreeSet<String>,
+    pub pure_omission: bool,
+}
+
 pub(super) fn disputed(
     w: &Window,
     root: &Path,
@@ -468,23 +488,66 @@ pub(super) fn disputed(
     sha: &str,
     d: &Draft,
     records: &Entries,
-) -> Result<(Value, String)> {
-    let (req, receipt, result) = bound_response(w, root, dir, sha, d, records)?;
+) -> Result<Option<Disputed>> {
+    let (req, receipt, mut result) = bound_response(w, root, dir, sha, d, records)?;
+    // Older negative receipts could omit findings entirely. Preserve their
+    // dispute route, never interpret the missing findings as approval.
+    if result.get("findings").is_none()
+        && result["issues"].as_array().is_some_and(|v| !v.is_empty())
+    {
+        result["findings"] = json!({});
+    }
+    let mut response: Response = serde_json::from_value(result)?;
     ensure!(
-        result["issues"]
-            .as_array()
-            .is_some_and(|issues| !issues.is_empty()
-                && issues
-                    .iter()
-                    .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))),
-        "correction requires an explicit source dispute"
+        response.issues.iter().all(|issue| !issue.trim().is_empty()),
+        "empty source issue"
     );
-    let contributor = format!(
-        "{}/{}",
-        req.binding["provider"].as_str().unwrap(),
-        req.binding["model"].as_str().unwrap()
-    );
-    Ok((receipt, contributor))
+    let mut negative_ids = BTreeSet::new();
+    for (id, evidence) in &req.citations {
+        let Some(a) = response.findings.remove(id) else {
+            ensure!(!response.issues.is_empty(), "missing finding {id}");
+            negative_ids.insert(id.clone());
+            continue;
+        };
+        let checked = match (&a.checked, req.roles.get(id)) {
+            (Checked::Named(values), Some(keys)) => {
+                ensure!(
+                    values.len() == keys.len() && keys.iter().all(|key| values.contains_key(key)),
+                    "malformed source citations for {id}"
+                );
+                values.values().all(|checked| *checked)
+            }
+            (Checked::Historical(indices), None) => {
+                ensure!(
+                    indices.iter().all(|&i| i < evidence.len()),
+                    "unknown source citation for {id}"
+                );
+                indices.iter().copied().eq(0..evidence.len())
+            }
+            _ => anyhow::bail!("mismatched source citation contract for {id}"),
+        };
+        ensure!(
+            !a.entailment.trim().is_empty() && !a.qualifications.trim().is_empty(),
+            "missing source explanation for {id}"
+        );
+        if !a.supported || !checked {
+            negative_ids.insert(id.clone());
+        }
+    }
+    ensure!(response.findings.is_empty(), "unknown independent finding");
+    if response.issues.is_empty() && negative_ids.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Disputed {
+        receipt,
+        reviewer: format!(
+            "{}/{}",
+            req.binding["provider"].as_str().unwrap(),
+            req.binding["model"].as_str().unwrap()
+        ),
+        pure_omission: negative_ids.is_empty(),
+        negative_ids,
+    }))
 }
 
 pub(super) fn replay(

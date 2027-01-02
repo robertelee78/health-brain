@@ -114,13 +114,27 @@ impl Prose {
             Ok(())
         };
         join(&original.predicate, &mut claim.predicate)?;
-        if claim.relation == Relation::Sign
-            && original
-                .qualifiers
-                .iter()
-                .any(|q| q.detail == Detail::Condition && q.evidence.len() > 1)
-        {
-            join(&original.subject, &mut claim.subject)?;
+        for (physical, projected) in [
+            (&original.subject, &mut claim.subject),
+            (&original.object, &mut claim.object),
+        ] {
+            if physical.len() > 1
+                && physical
+                    .windows(2)
+                    .zip(projected.windows(2))
+                    .all(|(pair, logical)| {
+                        pair.iter().all(|e| e.unit == unit.id)
+                            && range.windows(2).any(|pieces| {
+                                pair[0].span.scan == pieces[0].span.scan
+                                    && pair[0].span.end == pieces[0].span.end
+                                    && pair[1].span.scan == pieces[1].span.scan
+                                    && pair[1].span.start == pieces[1].span.start
+                            })
+                            && logical[0].span.end + 1 == logical[1].span.start
+                    })
+            {
+                join(physical, projected)?;
+            }
         }
         for (source, q) in original.qualifiers.iter().zip(&mut claim.qualifiers) {
             if matches!(q.detail, Detail::Condition) {

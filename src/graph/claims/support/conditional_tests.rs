@@ -17,6 +17,19 @@ fn fixture(text: &str) -> Result<Source> {
     })
 }
 
+fn paged_fixture(text: &str, boundary: Option<&str>) -> Result<Source> {
+    let Some(boundary) = boundary else {
+        return fixture(text);
+    };
+    let cut = text.find(boundary).unwrap() - 1;
+    assert_eq!(&text[cut..cut + 1], " ");
+    let s = fixture(&text[..cut])?;
+    let rest = &text[cut + 1..];
+    s.db.execute("INSERT INTO page VALUES(2,?)", [rest])?;
+    s.db.execute("UPDATE evidence SET record=json_insert(record,'$.pieces[#]',json_object('passage','p2','segment',2,'span',json_object('scan',2,'start',0,'end',?)))",[rest.chars().count()])?;
+    Ok(s)
+}
+
 #[test]
 fn a_new_printed_plant_starts_its_own_scope_not_a_page_boundary() -> Result<()> {
     let text = "*Balm.*—The leaves are employed in the treatment of cough.";
@@ -49,86 +62,104 @@ fn a_new_printed_plant_starts_its_own_scope_not_a_page_boundary() -> Result<()> 
 #[test]
 fn frequency_of_use_does_not_govern_ingredients() -> Result<()> {
     let text = "A paste made of clay is sometimes used to quiet pain.";
-    let s = fixture(text)?;
-    let u = s.unit("u")?;
-    let cite = |word: &str| {
-        let start = text.find(word).unwrap();
-        s.anchor(&u, start..start + word.len())
-    };
-    let rate = Qualifier {
-        target: Target::Relation,
-        detail: Detail::Frequency(Frequency::Sometimes),
-        evidence: cite("sometimes")?,
-    };
-    let mut composition = Claim {
-        relation: Relation::Ingredient,
-        subject: cite("A paste")?,
-        predicate: cite("made of")?,
-        object: cite("clay")?,
-        qualifiers: vec![],
-    };
-    let usage = Claim {
-        relation: Relation::RelievesSymptom,
-        subject: cite("A paste made of clay")?,
-        predicate: cite("is sometimes used to quiet")?,
-        object: cite("pain")?,
-        qualifiers: vec![rate.clone()],
-    };
-    let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
-    group
-        .values()
-        .next()
-        .unwrap()
-        .check_source_group(&s, &group)?;
-    assert!(composition.check_source_review(&s).is_err());
-    composition.check_source_group(&s, &group)?;
-    composition.qualifiers.push(rate);
-    assert!(composition.check_source_group(&s, &group).is_err());
+    for boundary in [None, Some("is sometimes")] {
+        let s = paged_fixture(text, boundary)?;
+        let u = s.unit("u")?;
+        let cite = |word: &str| {
+            let start = text.find(word).unwrap();
+            s.anchor(&u, start..start + word.len())
+        };
+        let rate = Qualifier {
+            target: Target::Relation,
+            detail: Detail::Frequency(Frequency::Sometimes),
+            evidence: cite("sometimes")?,
+        };
+        let mut composition = Claim {
+            relation: Relation::Ingredient,
+            subject: cite("A paste")?,
+            predicate: cite("made of")?,
+            object: cite("clay")?,
+            qualifiers: vec![],
+        };
+        let usage = Claim {
+            relation: Relation::RelievesSymptom,
+            subject: cite("A paste made of clay")?,
+            predicate: cite("is sometimes used to quiet")?,
+            object: cite("pain")?,
+            qualifiers: vec![rate.clone()],
+        };
+        let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
+        group
+            .values()
+            .next()
+            .unwrap()
+            .check_source_group(&s, &group)?;
+        assert!(composition.check_source_review(&s).is_err());
+        composition.check_source_group(&s, &group)?;
+        composition.qualifiers.push(rate);
+        assert!(composition.check_source_group(&s, &group).is_err());
+        assert!(composition.check_source_review(&s).is_err());
+    }
     Ok(())
 }
 
 #[test]
 fn optional_step_does_not_make_its_stated_benefit_merely_possible() -> Result<()> {
-    let text =
-        "For the bandage, reverse turns may be made, which will allow the spindle to be removed.";
-    let s = fixture(text)?;
-    let u = s.unit("u")?;
-    let cite = |word: &str| {
-        let start = text.find(word).unwrap();
-        s.anchor(&u, start..start + word.len())
-    };
-    let rate = Qualifier {
-        target: Target::Relation,
-        detail: Detail::Modality(Modality::Possible),
-        evidence: cite("may")?,
-    };
-    let step = Claim {
-        relation: Relation::PreparationStep,
-        subject: cite("the bandage")?,
-        predicate: cite("may be made")?,
-        object: cite("reverse turns")?,
-        qualifiers: vec![rate.clone()],
-    };
-    let group = BTreeMap::from([(step.validate(&s)?, step)]);
-    group
-        .values()
-        .next()
-        .unwrap()
-        .check_source_group(&s, &group)?;
-    let mut benefit = Claim {
-        relation: Relation::ExpectedBenefit,
-        subject: cite("reverse turns may be made")?,
-        predicate: cite("will allow")?,
-        object: cite("the spindle to be removed")?,
-        qualifiers: vec![],
-    };
-    assert!(benefit.check_source_review(&s).is_err());
-    benefit.check_source_group(&s, &group)?;
-    benefit.qualifiers.push(rate);
-    assert!(benefit.check_source_group(&s, &group).is_err());
-    benefit.qualifiers.clear();
-    benefit.subject = cite("reverse turns")?;
-    assert!(benefit.check_source_group(&s, &group).is_err());
+    for (word, modality) in [
+        ("may", Modality::Possible),
+        ("must", Modality::Required),
+        ("probably", Modality::Probable),
+    ] {
+        let verb = if word == "probably" {
+            format!("will {word} be made")
+        } else {
+            format!("{word} be made")
+        };
+        let text = format!(
+            "For the bandage, reverse turns {verb}, which will allow the spindle to be removed."
+        );
+        for boundary in [None, Some(word), Some("which")] {
+            let s = paged_fixture(&text, boundary)?;
+            let u = s.unit("u")?;
+            let cite = |word: &str| {
+                let start = text.find(word).unwrap();
+                s.anchor(&u, start..start + word.len())
+            };
+            let rate = Qualifier {
+                target: Target::Relation,
+                detail: Detail::Modality(modality),
+                evidence: cite(word)?,
+            };
+            let step = Claim {
+                relation: Relation::PreparationStep,
+                subject: cite("the bandage")?,
+                predicate: cite(&verb)?,
+                object: cite("reverse turns")?,
+                qualifiers: vec![rate.clone()],
+            };
+            let group = BTreeMap::from([(step.validate(&s)?, step)]);
+            group
+                .values()
+                .next()
+                .unwrap()
+                .check_source_group(&s, &group)?;
+            let mut benefit = Claim {
+                relation: Relation::ExpectedBenefit,
+                subject: cite(&format!("reverse turns {verb}"))?,
+                predicate: cite("will allow")?,
+                object: cite("the spindle to be removed")?,
+                qualifiers: vec![],
+            };
+            assert!(benefit.check_source_review(&s).is_err());
+            benefit.check_source_group(&s, &group)?;
+            benefit.qualifiers.push(rate);
+            assert!(benefit.check_source_group(&s, &group).is_err());
+            assert!(benefit.check_source_review(&s).is_err());
+            benefit.qualifiers.clear();
+            benefit.subject = cite("reverse turns")?;
+            assert!(benefit.check_source_group(&s, &group).is_err());
+        }
+    }
     Ok(())
 }
 

@@ -224,12 +224,32 @@ impl Claim {
         }
         let view = Prose::read(source, &unit, index, project_prose)?;
         if view.first != view.last {
+            let projected = group
+                .iter()
+                .filter(|(_, claim)| {
+                    claim
+                        .subject
+                        .iter()
+                        .chain(&claim.object)
+                        .chain(&claim.predicate)
+                        .chain(claim.qualifiers.iter().flat_map(|q| &q.evidence))
+                        .all(|e| {
+                            e.unit != unit.id
+                                || unit.pieces[view.first..=view.last].iter().any(|piece| {
+                                    piece.span.scan == e.span.scan
+                                        && piece.span.start <= e.span.start
+                                        && e.span.end <= piece.span.end
+                                })
+                        })
+                })
+                .map(|(id, claim)| Ok((id.clone(), view.project(claim, &unit)?)))
+                .collect::<Result<BTreeMap<_, _>>>()?;
             return view.project(self, &unit)?.check_local(
                 source,
                 &unit,
                 &view,
                 prospective,
-                &BTreeMap::new(),
+                &projected,
             );
         }
         self.check_local(source, &unit, &view, prospective, group)
@@ -648,12 +668,21 @@ impl Claim {
             // companion that owns this exact auxiliary.
             if prospective
                 && self.relation == Relation::ExpectedBenefit
-                && detail == Detail::Modality(Modality::Possible)
-                && span.end <= p.span.start && self.subject.iter().any(|step| {
-                local(step)
-                    && step.span.end <= p.span.start
-                    && covers(step, &p.unit, span)
-                    && group.values().any(|preparation| {
+                && matches!(detail, Detail::Modality(_))
+                && span.end <= p.span.start
+                && let Some(step) = self.subject.iter().find(|step| {
+                    local(step) && step.span.end <= p.span.start && covers(step, &p.unit, span)
+                })
+            {
+                ensure!(
+                    !self
+                        .qualifiers
+                        .iter()
+                        .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
+                    "step modality cannot qualify its stated consequence"
+                );
+                ensure!(
+                    group.values().any(|preparation| {
                         preparation.relation == Relation::PreparationStep
                             && preparation
                                 .predicate
@@ -669,14 +698,8 @@ impl Claim {
                                     && q.target == Target::Relation
                                     && matches!(&q.evidence[..], [e] if local(e) && e.span == span)
                             })
-                    })
-            }) {
-                ensure!(
-                    !self
-                        .qualifiers
-                        .iter()
-                        .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
-                    "step possibility cannot qualify its stated consequence"
+                    }),
+                    "step modality requires a separately checked preparation"
                 );
                 continue;
             }
@@ -687,35 +710,6 @@ impl Claim {
                 && matches!(self.relation, Relation::Ingredient | Relation::Formulation)
                 && matches!(detail, Detail::Frequency(_))
                 && p.span.end <= span.start
-                && group.values().any(|usage| {
-                    let [verb] = usage.predicate.as_slice() else {
-                        return false;
-                    };
-                    matches!(
-                        usage.relation,
-                        Relation::ExpectedBenefit
-                            | Relation::TreatsCondition
-                            | Relation::RelievesSymptom
-                            | Relation::Administration
-                    ) && local(verb)
-                        && covers(verb, &p.unit, span)
-                        && usage.subject.iter().any(|form| {
-                            local(form)
-                                && form.span.end <= verb.span.start
-                                && covers(form, &p.unit, p.span)
-                                && self.object.iter().all(|e| covers(form, &e.unit, e.span))
-                                && self
-                                    .subject
-                                    .iter()
-                                    .filter(|e| local(e))
-                                    .any(|e| covers(form, &e.unit, e.span))
-                        })
-                        && usage.qualifiers.iter().any(|q| {
-                            q.detail == detail
-                                && q.target == Target::Relation
-                                && matches!(&q.evidence[..], [e] if local(e) && e.span == span)
-                        })
-                })
             {
                 ensure!(
                     !self
@@ -723,6 +717,38 @@ impl Claim {
                         .iter()
                         .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
                     "use frequency cannot modify composition"
+                );
+                ensure!(
+                    group.values().any(|usage| {
+                        let [verb] = usage.predicate.as_slice() else {
+                            return false;
+                        };
+                        matches!(
+                            usage.relation,
+                            Relation::ExpectedBenefit
+                                | Relation::TreatsCondition
+                                | Relation::RelievesSymptom
+                                | Relation::Administration
+                        ) && local(verb)
+                            && covers(verb, &p.unit, span)
+                            && usage.subject.iter().any(|form| {
+                                local(form)
+                                    && form.span.end <= verb.span.start
+                                    && covers(form, &p.unit, p.span)
+                                    && self.object.iter().all(|e| covers(form, &e.unit, e.span))
+                                    && self
+                                        .subject
+                                        .iter()
+                                        .filter(|e| local(e))
+                                        .any(|e| covers(form, &e.unit, e.span))
+                            })
+                            && usage.qualifiers.iter().any(|q| {
+                                q.detail == detail
+                                    && q.target == Target::Relation
+                                    && matches!(&q.evidence[..], [e] if local(e) && e.span == span)
+                            })
+                    }),
+                    "use frequency requires a separately checked usage"
                 );
                 continue;
             }

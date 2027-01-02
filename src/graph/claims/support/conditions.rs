@@ -40,18 +40,50 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
     // A contrasting assertion has its own condition, not this predicate's.
     let mut left = 0;
     let mut right = text.len();
-    for (cut, connector) in [
-        (" but ", " but "),
-        (" whereas ", " whereas "),
-        (", and if ", ", and "),
-        (", and when ", ", and "),
-        (", and, when ", ", and, "),
-    ] {
+    for (cut, connector) in [(" but ", " but "), (" whereas ", " whereas ")] {
         if let Some(i) = text[..predicate].rfind(cut) {
             left = left.max(i + connector.len());
         }
         if let Some(i) = text[predicate..].find(cut) {
             right = right.min(predicate + i);
+        }
+    }
+    // A coordinated introductory condition belongs to the new assertion.
+    // Parse the connector, then reuse the marker grammar (including "only"
+    // and multiword markers), rather than listing individual conjunctions.
+    for (cut, _) in text.match_indices(',') {
+        let after_comma = text[cut + 1..].trim_start();
+        let Some(after_and) = after_comma.strip_prefix("and") else {
+            continue;
+        };
+        if !after_and.starts_with(|c: char| c.is_whitespace() || c == ',') {
+            continue;
+        }
+        let after_and = after_and.trim_start();
+        let clause = after_and
+            .strip_prefix(',')
+            .unwrap_or(after_and)
+            .trim_start();
+        if markers(clause).next() != Some(0) {
+            continue;
+        }
+        let start = text.len() - clause.len();
+        let end = start
+            + clause
+                .find(',')
+                .context("ambiguous coordinated condition needs scope review")?;
+        ensure!(
+            markers(&text[start..end]).nth(1).is_none() && words(&text[end + 1..]).next().is_some(),
+            "ambiguous coordinated condition needs scope review"
+        );
+        if predicate < cut {
+            right = right.min(cut);
+        } else {
+            ensure!(
+                predicate > end,
+                "ambiguous coordinated condition needs scope review"
+            );
+            left = left.max(start);
         }
     }
     let mut cues = markers(&text[left..right]).map(|i| left + i);
@@ -97,6 +129,140 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
         span.start
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod coordinated_tests {
+    use super::*;
+
+    fn fixture(text: &str) -> Result<Source> {
+        let db = rusqlite::Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE page(scan,body); CREATE TABLE evidence(kind,key,record);")?;
+        db.execute("INSERT INTO page VALUES(1,?)", [text])?;
+        let unit = serde_json::json!({"id":"u","path":["Chapter","Condition"],"role":"text",
+            "scoped":true,"unresolved":[],"pieces":[{"passage":"p","segment":1,
+            "span":{"scan":1,"start":0,"end":text.chars().count()}}]});
+        db.execute(
+            "INSERT INTO evidence VALUES('unit','u',?)",
+            [unit.to_string()],
+        )?;
+        Ok(Source {
+            db,
+            revision: "test".into(),
+        })
+    }
+
+    #[test]
+    fn each_marker_and_comma_form_keeps_its_own_assertion() -> Result<()> {
+        for condition in [
+            "if frayed",
+            "when finished",
+            "whenever frayed",
+            "provided dry",
+            "providing dry",
+            "until morning",
+            "while damp",
+            "only if frayed",
+            "only when finished",
+            "only whenever frayed",
+            "only provided dry",
+            "only providing dry",
+            "only until morning",
+            "only while damp",
+            "in case of fraying",
+            "in the event of fraying",
+            "should fraying occur",
+        ] {
+            for join in [
+                ", and ",
+                ", and, ",
+                ",and ",
+                ",and, ",
+                ", and , ",
+                ",\tand,\t",
+            ] {
+                let text = format!(
+                    "The edges should be kept true{join}{condition}, the threads should be removed"
+                );
+                let source = fixture(&text)?;
+                let unit = source.unit("u")?;
+                let cite = |phrase: &str| {
+                    let start = text.find(phrase).unwrap();
+                    source.anchor(&unit, start..start + phrase.len())
+                };
+                let sentence = Slice {
+                    scan: 1,
+                    start: 0,
+                    end: text.chars().count(),
+                };
+                let lower = text.to_ascii_lowercase();
+                let mut claim = Claim {
+                    relation: Relation::PreparationStep,
+                    subject: cite("The edges")?,
+                    predicate: cite("should be kept")?,
+                    object: cite("true")?,
+                    qualifiers: vec![Qualifier {
+                        target: Target::Relation,
+                        detail: Detail::Modality(Modality::Recommended),
+                        evidence: cite("should be kept")?,
+                    }],
+                };
+                assert!(local(&claim, sentence, &lower).is_ok(), "{text}");
+                // This was previously accepted for ", and, if ": the
+                // entire later clause was mistaken for a postposed condition.
+                claim.qualifiers.push(Qualifier {
+                    target: Target::Claim,
+                    detail: Detail::Condition,
+                    evidence: cite(&text[text.find(condition).unwrap()..])?,
+                });
+                assert!(local(&claim, sentence, &lower).is_err(), "{text}");
+                claim.qualifiers[1].evidence = cite(condition)?;
+                assert!(local(&claim, sentence, &lower).is_err(), "{text}");
+                claim.subject = cite("the threads")?;
+                claim.predicate = cite("should be removed")?;
+                claim.object = cite("removed")?;
+                claim.qualifiers[0].evidence = claim.predicate.clone();
+                assert!(local(&claim, sentence, &lower).is_ok(), "{text}");
+                claim.qualifiers.pop();
+                assert!(local(&claim, sentence, &lower).is_err(), "{text}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unclear_coordinated_conditions_stay_in_review() -> Result<()> {
+        for tail in [
+            "if frayed the threads should be removed",
+            "if frayed,",
+            "if wet when frayed, the threads should be removed",
+        ] {
+            let text = format!("The edges should be kept true, and, {tail}");
+            let source = fixture(&text)?;
+            let unit = source.unit("u")?;
+            let cite = |phrase: &str| {
+                let start = text.find(phrase).unwrap();
+                source.anchor(&unit, start..start + phrase.len())
+            };
+            let claim = Claim {
+                relation: Relation::PreparationStep,
+                subject: cite("The edges")?,
+                predicate: cite("should be kept")?,
+                object: cite("true")?,
+                qualifiers: vec![],
+            };
+            let sentence = Slice {
+                scan: 1,
+                start: 0,
+                end: text.chars().count(),
+            };
+            assert!(
+                local(&claim, sentence, &text.to_ascii_lowercase()).is_err(),
+                "{text}"
+            );
+        }
+        Ok(())
+    }
 }
 
 // Follow potential recipe material backwards through rows, enumerations and

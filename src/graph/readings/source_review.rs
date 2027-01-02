@@ -553,14 +553,36 @@ struct Resolution {
 struct ReviewPath {
     path: std::path::PathBuf,
     plan: Plan,
-    prior: Option<(Entries, BTreeSet<String>, Value)>,
+    prior: Option<Prior>,
+}
+
+struct Prior {
+    records: Entries,
+    contributors: BTreeSet<String>,
+    audit: Value,
+    negative_ids: BTreeSet<String>,
+    pure_omission: bool,
 }
 
 impl ReviewPath {
     fn read(&self, w: &Window) -> Result<(String, Draft, Entries)> {
         let current = draft(w, &self.path, &self.plan)?;
-        if let Some((records, contributors, prior)) = &self.prior {
-            if prior.get("correction_of").is_some() {
+        if let Some(prior) = &self.prior {
+            let records = &prior.records;
+            ensure!(
+                prior
+                    .negative_ids
+                    .iter()
+                    .all(|id| !current.2.contains_key(id)),
+                "correction must remove or replace rejected source records"
+            );
+            ensure!(
+                prior.pure_omission
+                    || records.is_empty()
+                    || records.keys().any(|id| !current.2.contains_key(id)),
+                "only a completely approved omission permits additive correction"
+            );
+            if prior.audit.get("correction_of").is_some() && prior.pure_omission {
                 ensure!(
                     current.2.len() > records.len()
                         && records.keys().all(|key| current.2.contains_key(key)),
@@ -572,7 +594,8 @@ impl ReviewPath {
                 "correction requires changed source records"
             );
             ensure!(
-                contributors
+                prior
+                    .contributors
                     .iter()
                     .all(|id| current.1.contributors.contains(id)),
                 "missing prior contributor or disputed reviewer"
@@ -591,9 +614,11 @@ struct Dispute {
     records: Entries,
     receipt: Value,
     reviewer: String,
+    negative_ids: BTreeSet<String>,
+    pure_omission: bool,
 }
 
-fn dispute(w: &Window, root: &Path, dir: &Path, plan: &Plan) -> Result<Dispute> {
+fn dispute(w: &Window, root: &Path, dir: &Path, plan: &Plan) -> Result<Option<Dispute>> {
     let bytes = fs::read(dir.join(DRAFT))?;
     let sha = digest(&bytes);
     let Unique(value) = serde_json::from_slice(&bytes)?;
@@ -615,14 +640,18 @@ fn dispute(w: &Window, root: &Path, dir: &Path, plan: &Plan) -> Result<Dispute> 
     for (id, c) in claims {
         records.insert(id, serde_json::to_value(c)?);
     }
-    let (receipt, reviewer) = independent::disputed(w, root, dir, &sha, &old, &records)?;
-    Ok(Dispute {
+    let Some(disputed) = independent::disputed(w, root, dir, &sha, &old, &records)? else {
+        return Ok(None);
+    };
+    Ok(Some(Dispute {
         sha,
         old,
         records,
-        receipt,
-        reviewer,
-    })
+        receipt: disputed.receipt,
+        reviewer: disputed.reviewer,
+        negative_ids: disputed.negative_ids,
+        pure_omission: disputed.pure_omission,
+    }))
 }
 
 fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
@@ -631,17 +660,17 @@ fn review_path(pair: &Pair, w: &Window, root: &Path) -> Result<ReviewPath> {
         plan: inventory(pair, w, root)?,
         prior: None,
     };
-    // An independent check of a correction can uncover a different omission.
-    // Preserve the corrected records and bind the complete history. Never
-    // reissue a check on an unchanged draft or bypass a previous verdict.
+    // An independent check of a correction can uncover another omission or
+    // reject a record. Bind the complete history; preserve approved records in
+    // a pure-omission supplement, but never resubmit a rejected record.
     while review.path.join("correction").try_exists()? {
         ensure!(
             !review.path.join(CHECK).try_exists()?,
             "conflicting correction"
         );
-        if let Some((_, _, previous)) = &review.prior {
+        if let Some(previous) = &review.prior {
             ensure!(
-                previous.get("correction_of").is_none(),
+                previous.audit.get("correction_of").is_none(),
                 "repeated supplement"
             );
             review.read(w)?;
@@ -664,7 +693,9 @@ fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
         records,
         receipt,
         reviewer,
-    } = dispute(w, root, &dir, &plan)?;
+        negative_ids,
+        pure_omission,
+    } = dispute(w, root, &dir, &plan)?.context("correction requires an explicit source dispute")?;
     let Unique(value) = serde_json::from_slice(&fs::read(path.join("resolution.json"))?)?;
     let resolution: Resolution = serde_json::from_value(value)?;
     ensure!(
@@ -684,14 +715,20 @@ fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
     let mut contributors: BTreeSet<_> = old.contributors.into_iter().collect();
     contributors.insert(reviewer);
     let mut prior = json!({"resolution":resolution,"verification":receipt,"draft":serde_json::from_slice::<Value>(&fs::read(dir.join(DRAFT))?)?});
-    if let Some((_, _, previous)) = history {
-        prior["correction_of"] = previous;
+    if let Some(previous) = history {
+        prior["correction_of"] = previous.audit;
     }
     plan.binding = digest(&serde_json::to_vec(&(&plan.binding, &prior))?);
     Ok(ReviewPath {
         path,
         plan,
-        prior: Some((records, contributors, prior)),
+        prior: Some(Prior {
+            records,
+            contributors,
+            audit: prior,
+            negative_ids,
+            pure_omission,
+        }),
     })
 }
 
@@ -788,12 +825,15 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     }
     if dir.join(DRAFT).try_exists()? {
         if independent::attempted(dir)?
-            && let Ok(previous) = dispute(w, root, dir, p)
+            && !dir.join("source-model.failed").try_exists()?
+            && let Some(previous) = dispute(w, root, dir, p)?
         {
             output["disputed_receipt_sha256"] =
                 json!(digest(&serde_json::to_vec(&previous.receipt)?));
             output["draft_sha256"] = json!(previous.sha);
             output["records"] = json!(previous.records);
+            output["negative_ids"] = json!(previous.negative_ids);
+            output["pure_omission"] = json!(previous.pure_omission);
             return Ok(output);
         }
         let (sha, d, records) = review.read(w)?;
@@ -856,16 +896,16 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         !reviewer.is_empty()
             && reviewer != identity(&d.author)
             && !d.contributors.iter().any(|id| identity(id) == reviewer)
-            && !review
-                .prior
-                .as_ref()
-                .is_some_and(
-                    |(_, _, prior)| [prior, &prior["correction_of"]].iter().any(|item| {
-                        item["resolution"]["owner"]
-                            .as_str()
-                            .is_some_and(|owner| identity(owner) == reviewer)
-                    })
-                ),
+            && !review.prior.as_ref().is_some_and(|prior| [
+                &prior.audit,
+                &prior.audit["correction_of"]
+            ]
+            .iter()
+            .any(|item| {
+                item["resolution"]["owner"]
+                    .as_str()
+                    .is_some_and(|owner| identity(owner) == reviewer)
+            })),
         "independent reviewer required"
     );
     for (id, record) in &records {
@@ -894,8 +934,8 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
     if let Some(vocabulary) = p.vocabulary {
         audit["vocabulary_review"] = json!(vocabulary);
     }
-    if let Some((_, _, prior)) = review.prior {
-        audit["correction_of"] = prior;
+    if let Some(prior) = review.prior {
+        audit["correction_of"] = prior.audit;
     }
     if let Some(result) = p.residual {
         audit["extraction"] = result;
