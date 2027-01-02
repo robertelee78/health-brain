@@ -7,6 +7,7 @@ use super::*;
 mod anchors;
 mod causes;
 mod screen;
+mod signs;
 pub(crate) use screen::screen;
 mod residual;
 pub(super) use residual::extract;
@@ -736,6 +737,10 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
         output["status"] = json!("vocabulary_blocked");
         output["vocabulary_gaps"] = json!(p.gaps);
         return Ok(output);
+    }
+    let leads = signs::candidates(w)?;
+    if !leads.is_empty() {
+        output["symptom_leads"] = json!(leads);
     }
     output["temporal_candidates"] = json!(temporal::extract(w)?);
     output["cause_candidates"] = json!(causes::candidates(w)?);

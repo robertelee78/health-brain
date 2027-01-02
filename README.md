@@ -500,6 +500,9 @@ article. The offline screen runs the same Rust constructions as source
 review, deduplicates shared claims and reports untouched source spans and
 escalations. An anchored span is not proof of meaning or completeness.
 The new file is inspection-only, never a blind result or an approved ledger.
+`symptom_leads` in this screen and `--source-plan` show the printed
+predicate and description together, including qualified lists. They do not
+infer a condition from the heading or count as claims or completed coverage.
 
 New `--extract-residual` requests use the same heading-based branch as
 `--grammar auto`. Mixed or unknown cues retain the full vocabulary. The

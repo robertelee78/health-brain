@@ -25,7 +25,7 @@ fn gaps(piece: &Evidence, spans: &[Evidence]) -> Vec<[usize; 2]> {
     out
 }
 
-fn extract(source: &Source, ids: &[String]) -> Result<Value> {
+pub(super) fn extract(source: &Source, ids: &[String]) -> Result<Value> {
     let units = source.units()?;
     let mut wanted: BTreeSet<_> = ids.iter().collect();
     ensure!(
@@ -46,6 +46,7 @@ fn extract(source: &Source, ids: &[String]) -> Result<Value> {
     let mut relations = BTreeMap::<String, usize>::new();
     let mut total = 0usize;
     let mut untouched = 0usize;
+    let mut lead_count = 0usize;
     for (i, u) in units.iter().enumerate() {
         if !crate::graph::context_path(u).is_some_and(|a| articles.contains(a)) {
             continue;
@@ -91,11 +92,17 @@ fn extract(source: &Source, ids: &[String]) -> Result<Value> {
             scans.insert(piece.span.scan);
             pieces.push(json!({"span":piece.span,"uncited":rest}));
         }
-        rows.push(json!({"unit":u.id,"path":u.path,"status":status,"rule":rule,"claims":claims.keys().collect::<Vec<_>>(),"pieces":pieces}));
+        let mut row = json!({"unit":u.id,"path":u.path,"status":status,"rule":rule,"claims":claims.keys().collect::<Vec<_>>(),"pieces":pieces});
+        let leads = signs::candidates(&w)?;
+        if !leads.is_empty() {
+            lead_count += leads.len();
+            row["symptom_leads"] = json!(leads);
+        }
+        rows.push(row);
     }
     Ok(
-        json!({"schema":"development_only:1","registry":registry::pin(),"edition":source.revision,"rules":METHOD,
-        "summary":{"articles":articles.len(),"units":rows.len(),"scans":scans.len(),"source_scalars":total,"uncited_scalars":untouched,"claims":records.len(),"relations":relations,"dispositions":statuses,"inference_calls":0},"records":records,"decisions":rows}),
+        json!({"schema":"development_only:2","registry":registry::pin(),"edition":source.revision,"rules":METHOD,
+        "summary":{"articles":articles.len(),"units":rows.len(),"scans":scans.len(),"source_scalars":total,"uncited_scalars":untouched,"symptom_leads":lead_count,"claims":records.len(),"relations":relations,"dispositions":statuses,"inference_calls":0},"records":records,"decisions":rows}),
     )
 }
 
