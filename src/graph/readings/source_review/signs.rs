@@ -20,8 +20,16 @@ pub(super) fn candidates(w: &Window) -> Result<Vec<Lead>> {
     }
     let text = &target.text;
     let mut offset = 0;
-    for sentence in text.split_inclusive(['.', '!', '?']) {
-        offset += sentence.len();
+    for (at, mark) in text.match_indices(['.', '!', '?']) {
+        if mark == "."
+            && at > 0
+            && text.as_bytes()[at - 1].is_ascii_digit()
+            && text.as_bytes().get(at + 1).is_some_and(u8::is_ascii_digit)
+        {
+            continue;
+        }
+        let sentence = &text[offset..=at];
+        offset = at + 1;
         let Some(body) = sentence.strip_suffix('.') else {
             continue;
         };
@@ -53,17 +61,7 @@ pub(super) fn candidates(w: &Window) -> Result<Vec<Lead>> {
             noun
         };
         let Some(verb) = words.next() else { continue };
-        let paired = [
-            ("symptom", "is"),
-            ("symptoms", "are"),
-            ("sign", "is"),
-            ("signs", "are"),
-            ("patient", "complains"),
-        ];
-        if !paired
-            .iter()
-            .any(|(n, v)| noun.eq_ignore_ascii_case(n) && verb.eq_ignore_ascii_case(v))
-        {
+        if !routing::sign_pair(noun, verb) {
             continue;
         }
         if verb.eq_ignore_ascii_case("complains")
@@ -98,7 +96,7 @@ mod tests {
         let s = crate::graph::readings::tests::fixture()?;
         s.db.execute_batch("DELETE FROM page; DELETE FROM evidence;")?;
         let mut pieces = vec![];
-        for (i, body) in ["*Symptoms.*—The first symptoms are swelling,", "usually mild, and thirst; not always pain. The patient complains of cold. The symptoms are obscure? No symptoms are present."].into_iter().enumerate() {
+        for (i, body) in ["*Symptoms.*—The first symptoms are swelling,", "usually mild, and thirst; not always pain. The patient complains of cold. The symptoms are obscure? No symptoms are present. The symptoms are a temperature of 101.5 degrees, with thirst."].into_iter().enumerate() {
             s.db.execute("INSERT INTO page VALUES(?,?)", (i+1,body))?;
             pieces.push(json!({"passage":"p","segment":i+1,"span":{"scan":i+1,"start":0,"end":body.chars().count()}}));
         }
@@ -110,7 +108,11 @@ mod tests {
         let units = s.units()?;
         let w = Window::new(&s, &units, 0)?;
         let found = candidates(&w)?;
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 3);
+        assert_eq!(
+            found[2].description[0].quote,
+            "a temperature of 101.5 degrees, with thirst"
+        );
         assert_eq!(found[0].predicate[0].quote, "The first symptoms are");
         assert_eq!(found[0].description[0].quote, "swelling,");
         assert_eq!(found[0].description[1].span.scan, 2);

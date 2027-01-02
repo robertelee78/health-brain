@@ -39,6 +39,22 @@ impl Branch {
 }
 
 fn route(path: &[String], text: &str) -> Branch {
+    route_version(path, text, false)
+}
+
+pub(super) fn sign_pair(noun: &str, verb: &str) -> bool {
+    [
+        ("symptom", "is"),
+        ("symptoms", "are"),
+        ("sign", "is"),
+        ("signs", "are"),
+        ("patient", "complains"),
+    ]
+    .iter()
+    .any(|(n, v)| noun.eq_ignore_ascii_case(n) && verb.eq_ignore_ascii_case(v))
+}
+
+fn route_version(path: &[String], text: &str, historical: bool) -> Branch {
     let mut branch = None;
     // Only an actual subheading or a marked lead-in is a routing cue. A
     // condition title or an incidental word in prose cannot prune the labels.
@@ -90,7 +106,9 @@ fn route(path: &[String], text: &str) -> Branch {
             || (previous.eq_ignore_ascii_case("caused") && word.eq_ignore_ascii_case("by"))
         {
             Some(Relation::AttributedCause)
-        } else if previous.eq_ignore_ascii_case("symptoms") && word.eq_ignore_ascii_case("are") {
+        } else if sign_pair(previous, word)
+            && (!historical || previous.eq_ignore_ascii_case("symptoms"))
+        {
             Some(Relation::Sign)
         } else if previous.eq_ignore_ascii_case("treatment") && word.eq_ignore_ascii_case("of") {
             Some(Relation::TreatsCondition)
@@ -134,6 +152,8 @@ pub(super) fn request(w: &Window, requested: &str) -> Result<Value> {
     let target = &w.parts["target"];
     let branch = if requested == "auto" {
         route(&target.unit.path, &target.text)
+    } else if requested == "replay-v2" {
+        route_version(&target.unit.path, &target.text, true)
     } else {
         Branch::from_str(requested, false).map_err(anyhow::Error::msg)?
     };
@@ -169,6 +189,16 @@ mod tests {
     }
     #[test]
     fn contrary_evidence_widens_but_never_creates_a_route() {
+        let care = vec!["Chapter".into(), "Illness".into(), "Treatment".into()];
+        for lead in [
+            "The patient complains of cold.",
+            "The first symptom is pain.",
+            "Signs are chills.",
+            "The sign is pallor.",
+        ] {
+            assert_eq!(route(&care, lead), Branch::All);
+            assert_eq!(route_version(&care, lead, true), Branch::Care);
+        }
         let path = vec!["Chapter".into(), "Condition".into()];
         let mixed = "The disease results\nfrom exposure.";
         assert_eq!(route(&path, mixed), Branch::All);

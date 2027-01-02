@@ -36,6 +36,18 @@ fn conditional_signs_keep_the_governing_clause_and_occurrence() -> Result<()> {
     c.validate(&s)?;
     c.check_source_review(&s)?;
     assert!(c.check_support(&s).is_err());
+    let extended = text.replace("cold.", "cold; except in infants.");
+    s.db.execute("UPDATE page SET body=?", [&extended])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [extended.chars().count()],
+    )?;
+    assert!(c.check_source_review(&s).is_err());
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.chars().count()],
+    )?;
     c.predicate = cite("becomes")?;
     assert!(c.check_source_review(&s).is_err());
     c.object = cite("the skin becomes cold")?;

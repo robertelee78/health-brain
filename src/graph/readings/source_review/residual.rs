@@ -39,7 +39,7 @@ fn native(node: &mut Value) {
     }
 }
 
-const ROUTED: &str = "source-residual:2";
+const ROUTED: &str = "source-residual:3";
 
 struct Request {
     binding: Value,
@@ -64,6 +64,7 @@ fn request(w: &Window, method: &str) -> Result<Request> {
     // never validate a new branch-only response against the wider schema.
     let mode = match method {
         "source-residual:1" => "all",
+        "source-residual:2" => "replay-v2",
         ROUTED => "auto",
         _ => anyhow::bail!("unknown source extraction method"),
     };
@@ -71,7 +72,7 @@ fn request(w: &Window, method: &str) -> Result<Request> {
     let schema = routed["schema"].take();
     let prompt = routed.to_string();
     let mut binding = json!({"method":method,"author":AUTHOR,"source":w.source.revision,"unit":unit.id,"registry":registry::pin(),"deterministic":digest(&serde_json::to_vec(&(METHOD,causes,orders))?)});
-    if method == ROUTED {
+    if method != "source-residual:1" {
         binding["branch"] = routed["branch"].take();
         binding["scope"] = routed["scope"].take();
     }

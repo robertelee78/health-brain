@@ -126,6 +126,18 @@ fn explicit(source: &Source, statement: &Evidence, a: &Evidence, b: &Evidence) -
     .iter()
     .any(|phrase| cue.eq_ignore_ascii_case(phrase))
     {
+        if statement.span.start > 0 {
+            let prior = source.quote(crate::anchors::Slice {
+                scan: statement.span.scan,
+                start: 0,
+                end: statement.span.start,
+            })?;
+            let prefix = prior.trim_end();
+            ensure!(
+                prefix.is_empty() || prefix.ends_with(['.', '?', '!']) || prior.ends_with("\n\n"),
+                "equivalence in mid-sentence requires independent identification"
+            );
+        }
         return Ok(());
     }
 

@@ -480,6 +480,11 @@ impl Claim {
                     "missing sign copula"
                 );
             } else if prospective && !inverse && self.conditional_observation(sentence, &phrase) {
+                ensure!(
+                    text.chars().nth(right) != Some(';')
+                        && (left == 0 || text.chars().nth(left - 1) != Some(';')),
+                    "conditional sign requires review of the adjoining clause"
+                );
                 // The antecedent supplies the direction. Cue and continuation
                 // checks below still apply to the entire sentence.
             } else if inverse || forward {

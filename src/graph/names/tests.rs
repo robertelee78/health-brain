@@ -354,6 +354,23 @@ fn independent_readers_must_agree_on_verified_identifying_context() -> Result<()
 }
 
 #[test]
+fn a_clipped_denial_is_not_a_verified_synonym() -> Result<()> {
+    let text = "It is a mistake that Star-rash is the same as Bloom";
+    let (source, mut input) = fixture(text)?;
+    let start = text.find("Star-rash").unwrap();
+    let unit = source.unit("u")?;
+    input.concepts.truncate(1);
+    let c = &mut input.concepts[0];
+    c.printed = source.anchor(&unit, start..start + 9)?.remove(0);
+    let Basis::Explicit { statement, .. } = &mut c.names[0].basis else {
+        unreachable!()
+    };
+    *statement = source.anchor(&unit, start..text.len())?.remove(0);
+    assert!(build(&source, input).is_err());
+    Ok(())
+}
+
+#[test]
 fn reviews_and_licensed_terminology_are_required_before_indexing() -> Result<()> {
     let (source, input) = fixture(EQUIVALENCE)?;
     let reject = |edit: fn(&mut Input)| {
