@@ -634,6 +634,7 @@ impl Claim {
                         | Relation::Ingredient
                         | Relation::PreparationStep
                         | Relation::Administration
+                        | Relation::Examines
                 )
             {
                 (span, Detail::Modality(Modality::Possible))

@@ -114,6 +114,33 @@ fn possibility_in_a_recipe_requires_the_exact_auxiliary() -> Result<()> {
 }
 
 #[test]
+fn examination_possibility_belongs_to_the_finding_predicate() -> Result<()> {
+    let text = "The beat can be felt and by counting it the rate can be ascertained.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut c = Claim {
+        relation: Relation::Examines,
+        subject: cite("counting it")?,
+        predicate: cite("can be ascertained")?,
+        object: cite("the rate")?,
+        qualifiers: vec![],
+    };
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.push(Qualifier {
+        target: Target::Relation,
+        detail: Detail::Modality(Modality::Possible),
+        evidence: cite("can be felt")?,
+    });
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers[0].evidence = c.predicate.clone();
+    c.check_source_review(&s)?;
+    Ok(())
+}
+#[test]
 fn a_condition_can_continue_but_not_skip_words_at_a_page_break() -> Result<()> {
     let s = fixture("If the chill")?;
     s.db.execute(
