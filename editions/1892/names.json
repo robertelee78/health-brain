@@ -1,0 +1,210 @@
+{
+  "sources": {
+    "National Library of Medicine (NLM), MeSH": {
+      "version": "record updated 2027-01-01",
+      "citation": "https://meshb.nlm.nih.gov/record/ui?ui=D005334",
+      "license": "https://www.nlm.nih.gov/databases/download/terms_and_conditions_mesh.html — English MeSH data; acknowledge NLM, identify version. No NLM endorsement or warranty.",
+      "license_reviewer": "OpenAI GPT-6.3 Astra, edition source review"
+    }
+  },
+  "concepts": [
+    {
+      "id": "home-physician:1892:meaning:001",
+      "scope": "Skin disease: nettle-rash",
+      "printed": {
+        "unit": "home-physician:1892:u:ecddd3fe67e790e6edb0c7213ca47f6e133f025c30dc19cfa40f6421e64d7b03",
+        "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+        "span": {
+          "scan": 489,
+          "start": 1517,
+          "end": 1528
+        },
+        "quote": "Nettle-rash"
+      },
+      "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+      "rationale": "The text names the rash, distinguishing it from erythema and from the patches it produces.",
+      "names": [
+        {
+          "label": "hives",
+          "rationale": "Directly named in the first sentence.",
+          "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+          "basis": {
+            "kind": "explicit",
+            "statement": {
+              "unit": "home-physician:1892:u:ecddd3fe67e790e6edb0c7213ca47f6e133f025c30dc19cfa40f6421e64d7b03",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 489,
+                "start": 1517,
+                "end": 1549
+              },
+              "quote": "Nettle-rash, also called *hives*"
+            },
+            "mention": {
+              "unit": "home-physician:1892:u:ecddd3fe67e790e6edb0c7213ca47f6e133f025c30dc19cfa40f6421e64d7b03",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 489,
+                "start": 1543,
+                "end": 1548
+              },
+              "quote": "hives"
+            }
+          }
+        },
+        {
+          "label": "Urticaria",
+          "rationale": "Paired title on scan 489. The continued discussion of causes uses Urticaria on scan 490.",
+          "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+          "basis": {
+            "kind": "article_heading",
+            "span": {
+              "scan": 489,
+              "start": 1488,
+              "end": 1515
+            },
+            "quote": "## Nettle-rash—(Urticaria).",
+            "mention": {
+              "unit": "home-physician:1892:u:033ed6aa057e5afba68002e8ff44a6209d836d22b86766840c2135a5beddd087",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 490,
+                "start": 1759,
+                "end": 1768
+              },
+              "quote": "Urticaria"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-physician:1892:meaning:002",
+      "scope": "Skin disease: psoriasis",
+      "printed": {
+        "unit": "home-physician:1892:u:76348490c257529a6e72077a84994a3e9aef6729f39f0d825364606a57995f45",
+        "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+        "span": {
+          "scan": 452,
+          "start": 12,
+          "end": 21
+        },
+        "quote": "PSORIASIS"
+      },
+      "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+      "rationale": "Two consecutive titles introduce the same illustrated condition.",
+      "names": [
+        {
+          "label": "DRY TETTER",
+          "rationale": "Parenthesized second title.",
+          "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+          "basis": {
+            "kind": "headings",
+            "first": {
+              "unit": "home-physician:1892:u:76348490c257529a6e72077a84994a3e9aef6729f39f0d825364606a57995f45",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 452,
+                "start": 12,
+                "end": 22
+              },
+              "quote": "PSORIASIS."
+            },
+            "second": {
+              "unit": "home-physician:1892:u:76348490c257529a6e72077a84994a3e9aef6729f39f0d825364606a57995f45",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 452,
+                "start": 24,
+                "end": 37
+              },
+              "quote": "(DRY TETTER.)"
+            },
+            "mention": {
+              "unit": "home-physician:1892:u:76348490c257529a6e72077a84994a3e9aef6729f39f0d825364606a57995f45",
+              "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+              "span": {
+                "scan": 452,
+                "start": 25,
+                "end": 35
+              },
+              "quote": "DRY TETTER"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-physician:1892:meaning:003",
+      "scope": "Sign: an elevated patch",
+      "printed": {
+        "unit": "home-physician:1892:u:ecddd3fe67e790e6edb0c7213ca47f6e133f025c30dc19cfa40f6421e64d7b03",
+        "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+        "span": {
+          "scan": 489,
+          "start": 1667,
+          "end": 1673
+        },
+        "quote": "wheals"
+      },
+      "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+      "rationale": "The author calls the elevated patches wheals, not the disease itself.",
+      "names": [
+        {
+          "label": "wheal",
+          "rationale": "Regular singular of the quoted patches; the printed occurrence is plural.",
+          "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+          "basis": {
+            "kind": "singular"
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-physician:1892:meaning:004",
+      "scope": "Sign: rise of temperature",
+      "printed": {
+        "unit": "home-physician:1892:u:eabbeff39492b9e3a9fc9036cb1174010b75054a439a45387fdeb63ebaf9e971",
+        "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+        "span": {
+          "scan": 21,
+          "start": 484,
+          "end": 489
+        },
+        "quote": "fever"
+      },
+      "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+      "rationale": "The authors explicitly identify the rise of temperature as the fever.",
+      "names": [
+        {
+          "label": "Pyrexia",
+          "rationale": "Owner verified only the characteristic rise of temperature on scan 21, not a disease called a fever.",
+          "reviewer": "Repository owner, direct terminology review",
+          "basis": {
+            "kind": "modern",
+            "source": "National Library of Medicine (NLM), MeSH",
+            "version": "record updated 2027-01-01",
+            "entry": "D005334"
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-physician:1892:meaning:005",
+      "scope": "Illness: a fever, such as surgical or wound fever",
+      "printed": {
+        "unit": "home-physician:1892:u:eabbeff39492b9e3a9fc9036cb1174010b75054a439a45387fdeb63ebaf9e971",
+        "revision": "b55cdb3c005326d29e398c4ff6fae00064c962a337f22e2054dc4ea85e0426cc",
+        "span": {
+          "scan": 21,
+          "start": 736,
+          "end": 741
+        },
+        "quote": "fever"
+      },
+      "reviewer": "OpenAI GPT-6.3 Astra, edition source review",
+      "rationale": "Here it is the disease after a wound or injury that is called a fever, not simply the rise of temperature.",
+      "names": []
+    }
+  ]
+}

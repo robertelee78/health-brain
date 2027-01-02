@@ -90,6 +90,15 @@ struct Identification {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Basis {
+    // The title itself is page metadata outside the body pieces. Cite
+    // both the title and a verified use of its alternative in the article.
+    ArticleHeading {
+        span: crate::anchors::Slice,
+        quote: String,
+        mention: Evidence,
+    },
+    // Opt-in grammatical variant, never a global stemming rule.
+    Singular,
     Explicit {
         statement: Evidence,
         mention: Evidence,
@@ -203,7 +212,19 @@ fn lookup(index: &Index, query: &str, expand: Option<&str>) -> Result<Value> {
             .chain(c.names.iter().map(|n| n.label.as_str()))
             .filter(|s| *s != matched)
             .collect();
-        matches.push(json!({"id":id,"scope":c.scope,"matched":matched,"printed":c.printed,"alternatives":alternatives}));
+        let mut hit = json!({"id":id,"scope":c.scope,"matched":matched,"printed":c.printed,"alternatives":alternatives});
+        for name in &c.names {
+            if let Basis::Modern {
+                source,
+                version,
+                entry,
+            } = &name.basis
+            {
+                hit["terminology"][&name.label] =
+                    json!({"source":source,"version":version,"entry":entry});
+            }
+        }
+        matches.push(hit);
     }
     ensure!(
         expand.is_none(),

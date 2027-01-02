@@ -3,6 +3,58 @@ use serde_json::json;
 
 const EQUIVALENCE: &str = "Star-rash, also called Bloom";
 
+#[test]
+#[ignore = "requires HB_BOOK pointing to the released book"]
+fn edition_name_boundaries() -> Result<()> {
+    let source = Source::open(Path::new(&std::env::var("HB_BOOK")?))?;
+    let mut input: Input = read(Path::new("editions/1892/names.json"))?;
+    let index = build(&source, input.clone())?;
+    let ids = |query: &str| -> Result<Vec<Value>> {
+        Ok(lookup(&index, query, None)?["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| hit["id"].clone())
+            .collect())
+    };
+    let rash = ids("nettle-rash")?;
+    assert_eq!(rash.len(), 1);
+    assert_eq!(rash, ids("hives")?);
+    assert_eq!(rash, ids("urticaria")?);
+    assert_eq!(ids("psoriasis")?, ids("dry tetter")?);
+    assert_eq!(ids("psoriasis")?.len(), 1);
+    assert_ne!(rash, ids("psoriasis")?);
+    assert_eq!(ids("wheal")?.len(), 1);
+    assert_eq!(ids("wheal")?, ids("wheals")?);
+    assert_ne!(rash, ids("wheal")?);
+    let fever = lookup(&index, "fever", None)?;
+    let choices = fever["matches"].as_array().unwrap();
+    assert_eq!(choices.len(), 2);
+    let sign = choices
+        .iter()
+        .find(|c| c["scope"].as_str().unwrap().starts_with("Sign:"))
+        .unwrap();
+    assert_eq!(ids("pyrexia")?, [sign["id"].clone()]);
+    assert_eq!(sign["alternatives"], json!(["Pyrexia"]));
+    assert_eq!(sign["terminology"]["Pyrexia"]["entry"], "D005334");
+    let illness = choices.iter().find(|c| c["id"] != sign["id"]).unwrap();
+    assert_ne!(sign["printed"]["span"], illness["printed"]["span"]);
+    assert_eq!(illness["alternatives"], json!([]));
+    input.concepts.reverse();
+    for c in &mut input.concepts {
+        c.names.reverse();
+    }
+    assert_eq!(pin(&index)?, pin(&build(&source, input.clone())?)?);
+    let mut wrong = input.clone();
+    for n in wrong.concepts.iter_mut().flat_map(|c| &mut c.names) {
+        if let Basis::ArticleHeading { span, .. } = &mut n.basis {
+            span.start += 1;
+        }
+    }
+    assert!(build(&source, wrong).is_err());
+    Ok(())
+}
+
 fn fixture(statement: &str) -> Result<(Source, Input)> {
     let text = format!("{statement}\nStar-rash is a sign of dusk fever.");
     let db = rusqlite::Connection::open_in_memory()?;
@@ -170,6 +222,34 @@ fn a_paired_heading_is_not_a_definition_or_related_condition() -> Result<()> {
         let (source, input) = fixture(statement)?;
         assert!(build(&source, input).is_err(), "{statement}");
     }
+    Ok(())
+}
+
+#[test]
+fn grammatical_lookup_is_reviewed_not_automatic() -> Result<()> {
+    let (source, mut input) = fixture("Spots, also called Bloom")?;
+    let unit = source.unit("u")?;
+    input.concepts.truncate(1);
+    let c = &mut input.concepts[0];
+    c.printed = source.anchor(&unit, 0..5)?.remove(0);
+    c.names.clear();
+    assert_eq!(
+        lookup(&build(&source, input.clone())?, "Spot", None)?["matches"],
+        json!([])
+    );
+    input.concepts[0].names.push(Name {
+        label: "Spot".into(),
+        reviewer: "Ada".into(),
+        rationale: "One of the printed spots".into(),
+        basis: Basis::Singular,
+    });
+    let index = build(&source, input.clone())?;
+    assert_eq!(
+        lookup(&index, "Spot", None)?["matches"][0]["printed"]["quote"],
+        "Spots"
+    );
+    input.concepts[0].names[0].label = "Sp".into();
+    assert!(build(&source, input).is_err());
     Ok(())
 }
 

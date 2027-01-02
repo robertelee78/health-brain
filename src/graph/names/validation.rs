@@ -232,6 +232,58 @@ pub(super) fn validate(source: &Source, input: &Input) -> Result<()> {
                 concept.id
             );
             match &name.basis {
+                Basis::Singular => {
+                    ensure!(
+                        name.label.chars().all(char::is_alphabetic)
+                            && concept.printed.quote.strip_suffix('s') == Some(name.label.as_str()),
+                        "expected reviewed singular of a printed regular plural"
+                    );
+                }
+                Basis::ArticleHeading {
+                    span,
+                    quote,
+                    mention,
+                } => {
+                    register(mention, &name.label)?;
+                    let body = source.unit(&concept.printed.unit)?;
+                    let usage = source.unit(&mention.unit)?;
+                    let first = body.pieces.first().context("missing article body")?.span;
+                    ensure!(
+                        body.path.len() == 2
+                            && super::super::context_path(&usage) == Some(body.path.as_slice())
+                            && span.scan == first.scan
+                            && span.start < span.end
+                            && span.end < first.start
+                            && concept.printed.span.start == first.start
+                            && concept.printed.span.scan == first.scan
+                            && source.quote(*span)? == *quote,
+                        "expected an article title immediately before the printed name"
+                    );
+                    let title = format!("{}—({})", concept.printed.quote, name.label);
+                    ensure!(
+                        title == body.path[1]
+                            && *quote == format!("## {title}.")
+                            && source
+                                .quote(crate::anchors::Slice {
+                                    start: span.end,
+                                    end: first.start,
+                                    scan: span.scan
+                                })?
+                                .trim()
+                                .is_empty(),
+                        "expected explicit paired article title"
+                    );
+                    if span.start > 0 {
+                        ensure!(
+                            source.quote(crate::anchors::Slice {
+                                start: span.start - 1,
+                                end: span.start,
+                                scan: span.scan
+                            })? == "\n",
+                            "expected standalone article title"
+                        );
+                    }
+                }
                 Basis::Modern {
                     source: id,
                     version,
