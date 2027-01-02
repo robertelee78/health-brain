@@ -441,12 +441,20 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         ("This ointment", "The sulphur ointment", true),
         ("The ointment", "This remedy", false),
         ("The ointment", "Both", false),
+        ("Sulphur ointment", "This remedy", true),
+        ("The sulphur ointment", "This remedy", true),
     ] {
         let s = source()?;
+        let bridge = survives && restriction == "This remedy";
+        let continuation = if bridge {
+            " This remedy relieves pain."
+        } else {
+            ""
+        };
         for (scan, text) in [
             (
                 1,
-                format!("{remedy} relieves itching. Powder relieves pain."),
+                format!("{remedy} relieves itching.{continuation} Powder relieves soreness."),
             ),
             (2, format!("{restriction} is forbidden in infants.")),
         ] {
@@ -459,7 +467,12 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
             json!({"relation":"relieves_symptom","from_remedy":cite(remedy,1),"to_symptom":cite("itching",1)}),
             "relieves",
         );
-        care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("pain",1)},"predicate":cite("relieves",2),"qualifiers":[]}));
+        if bridge {
+            care["claims"].as_array_mut().unwrap().push(json!({
+                "edge":{"relation":"relieves_symptom","from_remedy":[cite(remedy,1)[0],cite("This remedy",1)[0]],"to_symptom":cite("pain",1)},
+                "predicate":cite("relieves",2),"qualifiers":[{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(remedy,1)}]}));
+        }
+        care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("soreness",1)},"predicate":cite("relieves",if bridge {3} else {2}),"qualifiers":[]}));
         readings::source_fixture(&s, root, 0, &care)?;
         let warning = |relation: &str| {
             answer(

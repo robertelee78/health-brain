@@ -71,16 +71,26 @@ impl Name {
     }
 }
 
-fn names(anchors: &[crate::graph::Evidence]) -> Vec<Name> {
+fn names(anchors: &[crate::graph::Evidence], inherited: usize) -> Vec<Name> {
     anchors
         .iter()
-        .filter_map(|e| Name::parse(&e.quote))
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let mut name = Name::parse(&e.quote)?;
+            // An explicitly cited antecedent is binding even when the source
+            // prints a definite article before its name.
+            if i >= inherited {
+                name.referential = false;
+            }
+            Some(name)
+        })
         .collect()
 }
 
-fn intervention(claim: &Value, role: &str) -> Result<Vec<crate::graph::Evidence>> {
+fn intervention(claim: &Value, role: &str) -> Result<(Vec<crate::graph::Evidence>, Vec<Name>)> {
     let mut anchors = Vec::new();
     cards::collect(&claim[role], &mut anchors)?;
+    let inherited = anchors.len();
     for q in claim["qualifiers"]
         .as_array()
         .context("missing qualifiers")?
@@ -89,7 +99,8 @@ fn intervention(claim: &Value, role: &str) -> Result<Vec<crate::graph::Evidence>
             cards::collect(&q["evidence"], &mut anchors)?;
         }
     }
-    Ok(anchors)
+    let labels = names(&anchors, inherited);
+    Ok((anchors, labels))
 }
 
 impl<'a> Restrictions<'a> {
@@ -97,21 +108,51 @@ impl<'a> Restrictions<'a> {
         // Resolve against the complete article, not the order of ledger IDs.
         // A bare pronoun or unmatched anaphoric description is not evidence
         // that any of the article's care claims is outside the restriction.
+        let mut reached = BTreeSet::new();
+        let mut antecedents = Vec::new();
         for anchors in &self.anchors {
+            let named = anchors.iter().any(|a| !a.referential);
             let mut matched = false;
             for (id, care) in &self.care {
-                if care.iter().any(|c| anchors.iter().any(|a| a.matches(c))) {
+                let explicit = named && care.iter().any(|c| !c.referential);
+                if care.iter().any(|c| {
+                    (!explicit || !c.referential)
+                        && anchors
+                            .iter()
+                            .any(|a| (!explicit || !a.referential) && a.matches(c))
+                }) {
                     matched = true;
-                    pending.push(*id);
+                    if reached.insert(*id) {
+                        antecedents.extend(care.iter().filter(|c| !c.referential));
+                    }
                 } else if care.is_empty() {
-                    pending.push(*id);
+                    reached.insert(*id);
                 }
             }
-            if !matched && anchors.iter().all(|a| a.referential) {
+            if !matched && !named {
                 pending.extend(self.care.iter().map(|(id, _)| *id));
-                break;
+                return;
             }
         }
+        // A reviewed mention can bridge a description to its printed
+        // antecedent. Follow cited names to closure, never generic wording
+        // shared by two different explicitly named interventions.
+        while let Some(name) = antecedents.pop() {
+            for (id, care) in &self.care {
+                if reached.contains(*id) {
+                    continue;
+                }
+                let explicit = care.iter().any(|c| !c.referential);
+                if care
+                    .iter()
+                    .any(|c| (!explicit || !c.referential) && name.matches(c))
+                {
+                    reached.insert(*id);
+                    antecedents.extend(care.iter().filter(|c| !c.referential));
+                }
+            }
+        }
+        pending.extend(reached);
     }
 }
 
@@ -164,12 +205,12 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                             | AfterFailure
                     )
                 {
-                    let anchors = intervention(claim, "subject")?;
+                    let (anchors, labels) = intervention(claim, "subject")?;
                     articles
                         .entry(u.path.get(..2).context("unbounded intervention")?)
                         .or_default()
                         .anchors
-                        .push(names(&anchors));
+                        .push(labels);
                     for e in anchors {
                         restrictions.entry(e.unit).or_default().push(e.span);
                     }
@@ -249,12 +290,12 @@ pub(super) fn apply(m: &mut Manifest, units: &[Unit]) -> Result<()> {
                     } else {
                         "subject"
                     };
-                    let anchors = intervention(&r.value, role)?;
+                    let (_, labels) = intervention(&r.value, role)?;
                     articles
                         .get_mut(*path)
                         .context("missing care scope")?
                         .care
-                        .push((id, names(&anchors)));
+                        .push((id, labels));
                 }
             }
         }
