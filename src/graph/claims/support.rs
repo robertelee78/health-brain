@@ -3,6 +3,8 @@ use super::*;
 use crate::anchors::Slice;
 use anyhow::{Context, bail};
 mod comparison;
+#[cfg(test)]
+mod conditional_tests;
 mod conditions;
 mod prose;
 mod ranking;
@@ -33,6 +35,105 @@ pub(in crate::graph) fn cue(word: &str) -> Option<Detail> {
 }
 
 impl Claim {
+    // In "If X, the pulse is weak" the predicate belongs inside the
+    // observed finding. Require the full antecedent and the full finding,
+    // not just isolated matching words. Only the independent source-review
+    // path may decide whether this describes a sign rather than an action.
+    fn conditional_observation(&self, sentence: Slice, phrase: &str) -> bool {
+        let ([subject], [object], [predicate]) =
+            (&self.subject[..], &self.object[..], &self.predicate[..])
+        else {
+            return false;
+        };
+        let Some((antecedent, findings)) = phrase.trim().split_once(',') else {
+            return false;
+        };
+        let Some((intro, condition)) = antecedent.split_once(char::is_whitespace) else {
+            return false;
+        };
+        if !intro.eq_ignore_ascii_case("if")
+            || subject.quote != condition.trim()
+            || subject.unit != predicate.unit
+            || object.unit != predicate.unit
+            || !covers(object, &predicate.unit, predicate.span)
+            || predicate.span.start <= object.span.start
+            || findings.contains([',', ':'])
+        {
+            return false;
+        }
+        let start = sentence.start + phrase.chars().take_while(|c| c.is_whitespace()).count();
+        let end = start + antecedent.chars().count();
+        let mut conditions = self
+            .qualifiers
+            .iter()
+            .filter(|q| q.detail == Detail::Condition);
+        let Some(scope) = conditions.next() else {
+            return false;
+        };
+        let [anchor] = &scope.evidence[..] else {
+            return false;
+        };
+        if conditions.next().is_some()
+            || scope.target != Target::Claim
+            || anchor.unit != predicate.unit
+            || anchor.span
+                != (Slice {
+                    scan: sentence.scan,
+                    start,
+                    end,
+                })
+            || anchor.quote != antecedent
+            || subject.span.end != end
+            || !covers(anchor, &subject.unit, subject.span)
+        {
+            return false;
+        }
+        let mut offset = end + 1;
+        const JOIN: &str = " and ";
+        // Do not split a compound description ("cold and weak") into
+        // independently scoped observations.
+        if findings.contains(JOIN)
+            && !findings.split(JOIN).all(|part| {
+                let mut words = part.split_whitespace();
+                words.next().is_some_and(|w| w.eq_ignore_ascii_case("the"))
+                    && words.take(3).count() == 3
+            })
+        {
+            return false;
+        }
+        for clause in findings.split(JOIN) {
+            let first = offset + clause.chars().take_while(|c| c.is_whitespace()).count();
+            offset += clause.chars().count() + JOIN.len();
+            if first == object.span.start && clause.trim() == object.quote {
+                let left = predicate.span.start - first;
+                let right = predicate.span.end - first;
+                let boundary = |i| object.quote.chars().nth(i).is_none_or(char::is_whitespace);
+                let mut words = predicate.quote.split_whitespace();
+                let Some(verb) = words.next() else {
+                    return false;
+                };
+                return boundary(left - 1)
+                    && boundary(right)
+                    && matches!(
+                        verb.to_ascii_lowercase().as_str(),
+                        "is" | "are"
+                            | "becomes"
+                            | "become"
+                            | "appears"
+                            | "appear"
+                            | "seems"
+                            | "seem"
+                    )
+                    && (right < object.quote.chars().count() || words.next().is_some())
+                    && predicate
+                        .quote
+                        .chars()
+                        .all(|c| c.is_alphabetic() || c.is_whitespace());
+            }
+        }
+        false
+    }
+
     pub(in crate::graph) fn clear_scope(lower: &str) -> bool {
         ![
             "n't",
@@ -378,6 +479,9 @@ impl Claim {
                     ),
                     "missing sign copula"
                 );
+            } else if prospective && !inverse && self.conditional_observation(sentence, &phrase) {
+                // The antecedent supplies the direction. Cue and continuation
+                // checks below still apply to the entire sentence.
             } else if inverse || forward {
                 ensure!(inverse != forward, "ambiguous sign direction");
                 let (a, b) = if inverse {
