@@ -33,6 +33,7 @@ pub(super) fn present(dir: &Path) -> Result<bool> {
         || dir.join(DRAFT).try_exists()?
         || dir.join(CHECK).try_exists()?
         || dir.join(HANDOFF).try_exists()?
+        || dir.join("alternate").try_exists()?
         || independent::attempted(dir)?
         || residual::attempted(dir)?)
 }
@@ -55,6 +56,29 @@ struct Decision {
     disposition: Action,
     evidence: Vec<Evidence>,
     rationale: String,
+}
+
+impl Decision {
+    // Compare meaning without rewriting the draft or its bound request bytes.
+    fn same_decision(&self, other: &Self) -> bool {
+        let disposition = match (&self.disposition, &other.disposition) {
+            (Action::Include(left), Action::Include(right)) => {
+                left.iter().collect::<BTreeSet<_>>() == right.iter().collect::<BTreeSet<_>>()
+            }
+            (left, right) => left == right,
+        };
+        disposition
+            && self
+                .evidence
+                .iter()
+                .map(|e| (&e.unit, e.span.scan, e.span.start, e.span.end))
+                .collect::<BTreeSet<_>>()
+                == other
+                    .evidence
+                    .iter()
+                    .map(|e| (&e.unit, e.span.scan, e.span.start, e.span.end))
+                    .collect::<BTreeSet<_>>()
+    }
 }
 
 #[derive(Deserialize, Serialize, PartialEq)]
@@ -585,10 +609,7 @@ impl ReviewPath {
                     .get(key)
                     .context("missing rejected decision")?;
                 ensure!(
-                    rejected
-                        .iter()
-                        .all(|old| old.disposition != decision.disposition
-                            || old.evidence != decision.evidence),
+                    rejected.iter().all(|old| !old.same_decision(decision)),
                     "correction must change rejected decision disposition or evidence"
                 );
             }
@@ -858,7 +879,8 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
     }
     if dir.join(DRAFT).try_exists()? {
         if independent::attempted(dir)?
-            && !dir.join("source-model.failed").try_exists()?
+            && (!dir.join("source-model.failed").try_exists()?
+                || dir.join("alternate/source-model.json").try_exists()?)
             && let Some(previous) = dispute(w, root, dir, p)?
         {
             output["disputed_receipt_sha256"] =
@@ -867,11 +889,21 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
             output["records"] = json!(previous.records);
             output["negative_ids"] = json!(previous.negative_ids);
             output["pure_omission"] = json!(previous.pure_omission);
+            if let Some(alternate) = previous.receipt.get("alternate") {
+                output["failed_sha256"] = alternate["failed_sha256"].clone();
+                output["alternate"] = alternate.clone();
+            }
             return Ok(output);
         }
         let (sha, d, records) = review.read(w)?;
-        if let Some(receipt) = independent::failure(w, root, dir, &sha, &d, &records)? {
+        if let Some(receipt) =
+            independent::retained_failure(w, root, dir, &sha, &d, &records, true)?
+        {
             output["failed_sha256"] = json!(digest(&serde_json::to_vec(&receipt)?));
+            output["failure_classification"] = json!("transport_or_model_unavailable");
+        }
+        if let Some(audit) = independent::alternate_audit(w, root, dir, &sha, &d, &records)? {
+            output["alternate"] = audit;
         }
         output["draft_sha256"] = json!(sha);
         output["records"] = json!(records);
@@ -887,7 +919,10 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
     let dir = &review.path;
     let mut failure = None;
     let (check, receipt) = if dir.join(HANDOFF).try_exists()? {
-        ensure!(!dir.join(CHECK).try_exists()?, "conflicting human checks");
+        ensure!(
+            !dir.join(CHECK).try_exists()? && !dir.join("alternate").try_exists()?,
+            "conflicting human checks or alternate authorization"
+        );
         let failed = independent::failure(w, root, dir, &sha, &d, &records)?
             .context("handoff requires a failed attempt")?;
         let Unique(value) = serde_json::from_slice(&fs::read(dir.join(HANDOFF))?)?;
@@ -907,6 +942,10 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         let (check, receipt) = independent::replay(w, root, dir, &sha, &d, &records)?;
         (check, Some(receipt))
     } else {
+        ensure!(
+            !dir.join("alternate").try_exists()?,
+            "unbound alternate route"
+        );
         let Unique(value) = serde_json::from_slice(
             &fs::read(dir.join(CHECK)).context("independent source check required")?,
         )?;
@@ -935,9 +974,16 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
             ]
             .iter()
             .any(|item| {
-                item["resolution"]["owner"]
-                    .as_str()
-                    .is_some_and(|owner| identity(owner) == reviewer)
+                [
+                    &item["resolution"]["owner"],
+                    &item["verification"]["alternate"]["authorization"]["owner"],
+                ]
+                .iter()
+                .any(|owner| {
+                    owner
+                        .as_str()
+                        .is_some_and(|owner| identity(owner) == reviewer)
+                })
             })),
         "independent reviewer required"
     );
@@ -977,6 +1023,10 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
         audit["failed_model_attempt"] = failed;
     }
     if let Some(receipt) = receipt {
+        if let Some(alternate) = receipt.get("alternate") {
+            audit["alternate"] = alternate.clone();
+            audit["failed_model_attempt"] = alternate["failed_model_attempt"].clone();
+        }
         audit["model_verification"] = receipt;
         audit["model_verified"] = json!(records);
     } else {

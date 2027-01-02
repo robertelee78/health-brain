@@ -3,6 +3,18 @@ use super::*;
 const START: &str = "source-model.started";
 const FAILED: &str = "source-model.failed";
 const ANSWER: &str = "source-model.json";
+const ALTERNATE: &str = "alternate";
+const AUTHORIZATION: &str = "authorization.json";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Authorization {
+    draft_sha256: String,
+    failed_sha256: String,
+    owner: String,
+    reviewer: String,
+    rationale: String,
+}
 const REVIEWERS: &[(&str, &str, &str, &str)] = &[
     ("opus", "anthropic", "claude-opus-5-6", "claude"),
     ("glm", "zai", "glm-5.4", "glm"),
@@ -49,50 +61,56 @@ pub(super) fn attempted(dir: &Path) -> Result<bool> {
         || dir.join(ANSWER).try_exists()?)
 }
 pub(super) fn model_identity(name: &str) -> bool {
-    let key: String = name
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect();
+    let key = name.to_lowercase();
     // Human routes must not launder an unregistered version, provider-qualified
     // name or effort suffix into a human attestation. This is deliberately
-    // broader than the registry used to authorize actual model calls.
-    key.contains('/')
-        || key.split(|c: char| !c.is_alphanumeric()).any(|segment| {
-            let prefixed = |prefix: &str| {
-                segment
-                    .get(..prefix.len())
-                    .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-            };
-            REVIEWERS.iter().any(|(alias, ..)| prefixed(alias))
-                || registered().any(|(provider, model, family)| {
-                    [provider, model, family].iter().any(|s| prefixed(s))
-                })
-                || [
-                    "openai",
-                    "claude",
-                    "deepseek",
-                    "gemini",
-                    "google",
-                    "mistral",
-                    "qwen",
-                    "sonnet",
-                    "haiku",
-                    "grok",
-                    "xai",
-                    "llama",
-                    "moonshot",
-                    "anthropic",
-                    "openrouter",
-                    "bedrock",
-                    "copilot",
-                ]
-                .iter()
-                .any(|prefix| prefixed(prefix))
-                || segment
-                    .strip_prefix('k')
-                    .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-        })
+    // broader than the registry used to authorize actual model calls. Rejecting
+    // recognizable labels does not authenticate a human identity.
+    let model_token = |segment: &str| {
+        let prefixed = |prefix: &str| {
+            segment
+                .get(..prefix.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        };
+        REVIEWERS.iter().any(|(alias, ..)| prefixed(alias))
+            || registered().any(|(provider, model, family)| {
+                [provider, model, family].iter().any(|s| prefixed(s))
+            })
+            || [
+                "openai",
+                "chatgpt",
+                "codex",
+                "claude",
+                "deepseek",
+                "gemini",
+                "google",
+                "mistral",
+                "qwen",
+                "sonnet",
+                "haiku",
+                "grok",
+                "xai",
+                "llama",
+                "moonshot",
+                "anthropic",
+                "openrouter",
+                "bedrock",
+                "copilot",
+            ]
+            .iter()
+            .any(|prefix| prefixed(prefix))
+            || segment
+                .strip_prefix('k')
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    };
+    key.contains('/') || key.split(|c: char| !c.is_alphanumeric()).any(model_token) || {
+        // Retain detection of whitespace-obfuscated identities, but only
+        // after inspecting the original word and punctuation boundaries.
+        let compact: String = key.chars().filter(|c| !c.is_whitespace()).collect();
+        compact
+            .split(|c: char| !c.is_alphanumeric())
+            .any(model_token)
+    }
 }
 
 struct Request {
@@ -309,27 +327,43 @@ pub(in crate::graph::readings) fn capture(
     let review = review_path(pair, w, dir)?;
     let target = &review.path;
     ensure!(
-        !target.join(CHECK).try_exists()?
-            && !target.join(HANDOFF).try_exists()?
-            && !attempted(target)?,
-        "already reviewed or attempted; no retries"
+        !target.join(CHECK).try_exists()? && !target.join(HANDOFF).try_exists()?,
+        "already reviewed; conflicting human route"
     );
     let (sha, d, records) = review.read(w)?;
-    let req = prepare(
-        w,
-        dir,
-        &sha,
-        &d,
-        &records,
-        reviewer,
-        reviewer == "opus",
-        Some(if row_eligible(&d, &records) {
-            TYPED_ROWS
-        } else {
-            TYPED
-        }),
-    )?;
-    let dir = target;
+    let alternate = target.join(ALTERNATE);
+    let (req, attempt) = if alternate.try_exists()? {
+        let (req, _) = authorized(w, dir, target, &sha, &d, &records)?;
+        ensure!(
+            req.binding["reviewer"] == reviewer,
+            "unauthorized alternate reviewer"
+        );
+        ensure!(
+            !attempted(&alternate)?,
+            "alternate already attempted; no retries"
+        );
+        (req, alternate)
+    } else {
+        ensure!(!attempted(target)?, "already attempted; no retries");
+        (
+            prepare(
+                w,
+                dir,
+                &sha,
+                &d,
+                &records,
+                reviewer,
+                reviewer == "opus",
+                Some(if row_eligible(&d, &records) {
+                    TYPED_ROWS
+                } else {
+                    TYPED
+                }),
+            )?,
+            target.to_owned(),
+        )
+    };
+    let dir = &attempt;
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
@@ -429,6 +463,20 @@ pub(super) fn failure(
     d: &Draft,
     records: &Entries,
 ) -> Result<Option<Value>> {
+    retained_failure(w, root, dir, sha, d, records, false)
+}
+
+// A missing provider message proves only transport/model-availability
+// uncertainty, never a provider response or a negative source verdict.
+pub(super) fn retained_failure(
+    w: &Window,
+    root: &Path,
+    dir: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+    allow_null: bool,
+) -> Result<Option<Value>> {
     if !dir.join(FAILED).try_exists()? {
         return Ok(None);
     }
@@ -450,19 +498,102 @@ pub(super) fn failure(
         b["citations"].as_str(),
     )?;
     let m = &receipt["message"];
+    let empty_error = m["provider"] == b["provider"]
+        && m["model"] == b["model"]
+        && m["stopReason"] == "error"
+        && m["content"].as_array().is_some_and(Vec::is_empty)
+        && matches!(m["errorStatus"].as_u64(), Some(400..=599));
     ensure!(
         req.binding == *b
             && start["started"].is_u64()
             && receipt["start"] == start
             && receipt["elapsed_ms"].is_u64()
-            && m["provider"] == b["provider"]
-            && m["model"] == b["model"]
-            && m["stopReason"] == "error"
-            && m["content"].as_array().is_some_and(Vec::is_empty)
-            && matches!(m["errorStatus"].as_u64(), Some(400..=599)),
+            && (empty_error || (allow_null && receipt.get("message") == Some(&Value::Null))),
         "not a bound empty transport failure"
     );
     Ok(Some(receipt))
+}
+
+fn authorized(
+    w: &Window,
+    root: &Path,
+    dir: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+) -> Result<(Request, Value)> {
+    let alternate = dir.join(ALTERNATE);
+    ensure!(
+        !dir.join(CHECK).try_exists()?
+            && !dir.join(HANDOFF).try_exists()?
+            && !alternate.join(ALTERNATE).try_exists()?
+            && !alternate.join(CHECK).try_exists()?
+            && !alternate.join(HANDOFF).try_exists()?,
+        "conflicting alternate review route"
+    );
+    let failed = retained_failure(w, root, dir, sha, d, records, true)?
+        .context("alternate requires a bound transport failure without any answer")?;
+    let Unique(grant) = serde_json::from_slice(&fs::read(alternate.join(AUTHORIZATION))?)?;
+    let authorization: Authorization = serde_json::from_value(grant.clone())?;
+    let failed_sha = digest(&serde_json::to_vec(&failed)?);
+    ensure!(
+        authorization.draft_sha256 == sha && authorization.failed_sha256 == failed_sha,
+        "stale alternate authorization"
+    );
+    ensure!(
+        !authorization.owner.trim().is_empty()
+            && !model_identity(&authorization.owner)
+            && authorization.owner.trim() != d.author.trim()
+            && !d
+                .contributors
+                .iter()
+                .any(|id| id.trim() == authorization.owner.trim())
+            && !authorization.rationale.trim().is_empty(),
+        "explicit independent owner authorization required"
+    );
+    ensure!(
+        failed["start"]["binding"]["reviewer"] != authorization.reviewer,
+        "alternate must use a different registered reviewer"
+    );
+    let mut req = prepare(
+        w,
+        root,
+        sha,
+        d,
+        records,
+        &authorization.reviewer,
+        authorization.reviewer == "opus",
+        Some(if row_eligible(d, records) {
+            TYPED_ROWS
+        } else {
+            TYPED
+        }),
+    )?;
+    let authorization_sha = digest(&serde_json::to_vec(&grant)?);
+    req.binding["alternate"] = json!({
+        "authorization_sha256":authorization_sha,
+        "failed_sha256":failed_sha
+    });
+    let audit = json!({
+        "authorization":grant, "authorization_sha256":authorization_sha,
+        "failed_sha256":failed_sha, "failed_model_attempt":failed,
+        "classification":"transport_or_model_unavailable"
+    });
+    Ok((req, audit))
+}
+
+pub(super) fn alternate_audit(
+    w: &Window,
+    root: &Path,
+    dir: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+) -> Result<Option<Value>> {
+    if !dir.join(ALTERNATE).try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some(authorized(w, root, dir, sha, d, records)?.1))
 }
 fn bound_response(
     w: &Window,
@@ -472,24 +603,43 @@ fn bound_response(
     d: &Draft,
     records: &Entries,
 ) -> Result<(Request, Value, Value)> {
+    let alternate = dir.join(ALTERNATE);
+    let authorization = if alternate.try_exists()? {
+        Some(authorized(w, root, dir, sha, d, records)?)
+    } else {
+        None
+    };
+    let attempt = if authorization.is_some() {
+        alternate.as_path()
+    } else {
+        dir
+    };
     ensure!(
-        !dir.join(FAILED).try_exists()?,
-        "failed source check; owner review required"
+        !attempt.join(FAILED).try_exists()?,
+        "failed source check; owner review required; no retries"
     );
-    let Unique(start) = serde_json::from_slice(&fs::read(dir.join(START))?)?;
-    let Unique(receipt) =
-        serde_json::from_slice(&fs::read(dir.join(ANSWER)).context("incomplete source check")?)?;
-    let b = &start["binding"];
-    let req = prepare(
-        w,
-        root,
-        sha,
-        d,
-        records,
-        b["reviewer"].as_str().context("missing reviewer")?,
-        b.get("decoder").is_some(),
-        b["citations"].as_str(),
+    let Unique(start) = serde_json::from_slice(&fs::read(attempt.join(START))?)?;
+    let Unique(mut receipt) = serde_json::from_slice(
+        &fs::read(attempt.join(ANSWER)).context("incomplete source check")?,
     )?;
+    let b = &start["binding"];
+    let (req, audit) = if let Some((req, audit)) = authorization {
+        (req, Some(audit))
+    } else {
+        (
+            prepare(
+                w,
+                root,
+                sha,
+                d,
+                records,
+                b["reviewer"].as_str().context("missing reviewer")?,
+                b.get("decoder").is_some(),
+                b["citations"].as_str(),
+            )?,
+            None,
+        )
+    };
     let msg = &receipt["message"];
     ensure!(
         req.binding == *b
@@ -503,6 +653,9 @@ fn bound_response(
     let mut result = transport::result(msg)?;
     if matches!(b["citations"].as_str(), Some(ROWS | TYPED_ROWS)) {
         normalize_rows(&mut result, &req.citations)?;
+    }
+    if let Some(audit) = audit {
+        receipt["alternate"] = audit;
     }
     Ok((req, receipt, result))
 }

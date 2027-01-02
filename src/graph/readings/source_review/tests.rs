@@ -58,6 +58,11 @@ fn independent_human_can_close_only_a_bound_empty_provider_failure() -> Result<(
         "moonshot-k3",
         "reader/generic-provider",
         "reviewer.gpt-5",
+        "Reviewer GPT-5",
+        "Independent Claude Opus",
+        "ChatGPT",
+        "codex-5",
+        "G P T-5",
     ] {
         handoff["check"]["reviewer"] = json!(identity);
         write(root, HANDOFF, &handoff)?;
@@ -72,6 +77,335 @@ fn independent_human_can_close_only_a_bound_empty_provider_failure() -> Result<(
     assert!(plan(&pair, &w, root).is_err());
     Ok(())
 }
+#[test]
+fn authorized_alternate_replays_without_changing_the_failed_attempt() -> Result<()> {
+    for status in [None, Some(429)] {
+        let s = fixture()?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let pair = Pair::new(&w, None)?;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = plan(&pair, &w, root)?;
+        let entries = Reading::parse(&sign(), &w)?.entries;
+        let (id, c) = entries.first_key_value().unwrap();
+        let author = "openai-codex/gpt-6.3-astra";
+        write(
+            root,
+            DRAFT,
+            &json!({"binding":p["binding"],"author":author,
+            "contributors":[author],"claims":[c],"patterns":[],
+            "decisions":{"piece:0":{"disposition":{"include":[id]},
+                "evidence":p["pieces"],"rationale":"explicit sign"}}}),
+        )?;
+        assert!(
+            capture(&pair, &w, root, "opus", |_, _, _, _| anyhow::bail!(
+                "synthetic unavailable"
+            ))
+            .is_err()
+        );
+        let mut failed: Value =
+            serde_json::from_slice(&fs::read(root.join("source-model.failed"))?)?;
+        if let Some(status) = status {
+            failed["message"] = json!({"provider":"anthropic","model":"claude-opus-5-6",
+                "stopReason":"error","content":[],"errorStatus":status});
+            write(root, "source-model.failed", &failed)?;
+        }
+        assert!(capture(&pair, &w, root, "glm", |_, _, _, _| panic!("no grant")).is_err());
+        let p = plan(&pair, &w, root)?;
+        assert_eq!(p["failed_sha256"], digest(&serde_json::to_vec(&failed)?));
+        let retained: Vec<_> = [DRAFT, "source-model.started", "source-model.failed"]
+            .iter()
+            .map(|name| Ok((*name, fs::read(root.join(name))?)))
+            .collect::<Result<_>>()?;
+        let alternate = root.join("alternate");
+        fs::create_dir(&alternate)?;
+        let mut grant = json!({"draft_sha256":p["draft_sha256"],
+            "failed_sha256":p["failed_sha256"],"owner":"test editor",
+            "reviewer":"glm","rationale":"one alternate after transport uncertainty"});
+        write(&alternate, "authorization.json", &grant)?;
+        capture(&pair, &w, root, "glm", |provider, model, prompt, _| {
+            assert!(!prompt.contains("synthetic unavailable"));
+            assert!(!prompt.contains("transport uncertainty"));
+            assert!(!prompt.contains("test editor"));
+            transport::synthetic(
+                provider,
+                model,
+                &json!({"issues":[],"findings":approved_source_findings(prompt)?}).to_string(),
+            )
+        })?;
+        let (proof, records) = project(&pair, &w, root)?;
+        assert_eq!(records, entries);
+        assert_eq!(proof.audit["failed_model_attempt"], failed);
+        assert_eq!(proof.audit["alternate"]["authorization"], grant);
+        let binding = &proof.audit["model_verification"]["start"]["binding"]["alternate"];
+        assert_eq!(binding["failed_sha256"], p["failed_sha256"]);
+        assert_eq!(
+            binding["authorization_sha256"],
+            digest(&serde_json::to_vec(&grant)?)
+        );
+        for (name, bytes) in retained {
+            assert_eq!(fs::read(root.join(name))?, bytes);
+        }
+        assert!(
+            capture(&pair, &w, root, "kimi", |_, _, _, _| panic!(
+                "second alternate"
+            ))
+            .is_err()
+        );
+        grant["rationale"] = json!("changed authorization");
+        write(&alternate, "authorization.json", &grant)?;
+        assert!(project(&pair, &w, root).is_err());
+        grant["rationale"] = json!("one alternate after transport uncertainty");
+        write(&alternate, "authorization.json", &grant)?;
+        fs::create_dir(alternate.join("alternate"))?;
+        assert!(project(&pair, &w, root).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn alternate_admission_rejects_unbound_answered_or_conflicting_routes() -> Result<()> {
+    for case in [
+        "draft_hash",
+        "failure_hash",
+        "missing_hash",
+        "model_owner",
+        "author_owner",
+        "empty_owner",
+        "empty_rationale",
+        "unknown_reviewer",
+        "same_reviewer",
+        "contributor_family",
+        "changed_draft",
+        "missing_start",
+        "wrong_start",
+        "missing_timing",
+        "missing_message",
+        "malformed_message",
+        "provider_content",
+        "answered",
+        "human_check",
+        "human_handoff",
+        "alternate_failed",
+        "alternate_started",
+        "wrong_cli_alias",
+    ] {
+        let s = fixture()?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let pair = Pair::new(&w, None)?;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = plan(&pair, &w, root)?;
+        let entries = Reading::parse(&sign(), &w)?.entries;
+        let (id, c) = entries.first_key_value().unwrap();
+        let author = "openai-codex/gpt-6.3-astra";
+        let mut proposal = json!({"binding":p["binding"],"author":author,
+            "contributors":[author],"claims":[c],"patterns":[],
+            "decisions":{"piece:0":{"disposition":{"include":[id]},
+                "evidence":p["pieces"],"rationale":"explicit sign"}}});
+        write(root, DRAFT, &proposal)?;
+        assert!(
+            capture(&pair, &w, root, "opus", |_, _, _, _| anyhow::bail!(
+                "unavailable"
+            ))
+            .is_err()
+        );
+        let mut failed: Value =
+            serde_json::from_slice(&fs::read(root.join("source-model.failed"))?)?;
+        match case {
+            "wrong_start" => failed["start"]["started"] = json!(0),
+            "missing_timing" => {
+                failed.as_object_mut().unwrap().remove("elapsed_ms");
+            }
+            "missing_message" => {
+                failed.as_object_mut().unwrap().remove("message");
+            }
+            "malformed_message" => failed["message"] = json!({}),
+            "provider_content" => {
+                failed["message"] = json!({"provider":"anthropic",
+                "model":"claude-opus-5-6","stopReason":"error","errorStatus":429,
+                "content":[{"text":"negative source finding"}]})
+            }
+            _ => (),
+        }
+        write(root, "source-model.failed", &failed)?;
+        let alternate = root.join("alternate");
+        fs::create_dir(&alternate)?;
+        let mut grant = json!({"draft_sha256":digest(&fs::read(root.join(DRAFT))?),
+            "failed_sha256":digest(&serde_json::to_vec(&failed)?),
+            "owner":"test editor","reviewer":"glm","rationale":"explicit synthetic authorization"});
+        match case {
+            "draft_hash" => grant["draft_sha256"] = json!("wrong"),
+            "failure_hash" => grant["failed_sha256"] = json!("wrong"),
+            "missing_hash" => {
+                grant.as_object_mut().unwrap().remove("failed_sha256");
+            }
+            "model_owner" => grant["owner"] = json!("opus"),
+            "author_owner" => grant["owner"] = json!(author),
+            "empty_owner" => grant["owner"] = json!(" "),
+            "empty_rationale" => grant["rationale"] = json!(" "),
+            "unknown_reviewer" => grant["reviewer"] = json!("unregistered"),
+            "same_reviewer" => grant["reviewer"] = json!("opus"),
+            "contributor_family" => grant["reviewer"] = json!("gpt"),
+            "changed_draft" => {
+                proposal["decisions"]["piece:0"]["rationale"] = json!("changed");
+                write(root, DRAFT, &proposal)?;
+            }
+            "missing_start" => fs::remove_file(root.join("source-model.started"))?,
+            "answered" => write(root, "source-model.json", &json!({"message":"any answer"}))?,
+            "human_check" => write(root, CHECK, &json!({}))?,
+            "human_handoff" => write(root, HANDOFF, &json!({}))?,
+            "alternate_failed" => write(&alternate, "source-model.failed", &json!({}))?,
+            "alternate_started" => write(&alternate, "source-model.started", &json!({}))?,
+            _ => (),
+        }
+        write(&alternate, "authorization.json", &grant)?;
+        let alias = if case == "wrong_cli_alias" {
+            "kimi"
+        } else {
+            grant["reviewer"].as_str().unwrap()
+        };
+        assert!(
+            capture(&pair, &w, root, alias, |_, _, _, _| panic!("denied {case}")).is_err(),
+            "{case}"
+        );
+        assert!(!alternate.join("source-model.json").try_exists()?, "{case}");
+    }
+    Ok(())
+}
+
+#[test]
+fn alternate_verdicts_and_failures_cannot_authorize_another_attempt() -> Result<()> {
+    for outcome in ["negative", "malformed", "failed"] {
+        let s = fixture()?;
+        let units = s.units()?;
+        let w = Window::new(&s, &units, 0)?;
+        let pair = Pair::new(&w, None)?;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = plan(&pair, &w, root)?;
+        let entries = Reading::parse(&sign(), &w)?.entries;
+        let (id, c) = entries.first_key_value().unwrap();
+        let author = "openai-codex/gpt-6.3-astra";
+        write(
+            root,
+            DRAFT,
+            &json!({"binding":p["binding"],"author":author,
+            "contributors":[author],"claims":[c],"patterns":[],
+            "decisions":{"piece:0":{"disposition":{"include":[id]},
+                "evidence":p["pieces"],"rationale":"explicit sign"}}}),
+        )?;
+        assert!(
+            capture(&pair, &w, root, "opus", |_, _, _, _| anyhow::bail!(
+                "unavailable"
+            ))
+            .is_err()
+        );
+        let p = plan(&pair, &w, root)?;
+        let alternate = root.join("alternate");
+        fs::create_dir(&alternate)?;
+        let grant = json!({"draft_sha256":p["draft_sha256"],
+            "failed_sha256":p["failed_sha256"],"owner":"test editor",
+            "reviewer":"glm","rationale":"explicit synthetic authorization"});
+        write(&alternate, "authorization.json", &grant)?;
+        let result = capture(&pair, &w, root, "glm", |provider, model, prompt, _| {
+            if outcome == "failed" {
+                anyhow::bail!("alternate unavailable");
+            }
+            let reply = if outcome == "malformed" {
+                json!({"findings":"invalid provider content"})
+            } else {
+                let mut findings = approved_source_findings(prompt)?;
+                findings[id]["supported"] = json!(false);
+                json!({"issues":[],"findings":findings})
+            };
+            transport::synthetic(provider, model, &reply.to_string())
+        });
+        assert_eq!(result.is_err(), outcome == "failed");
+        assert!(project(&pair, &w, root).is_err());
+        assert!(capture(&pair, &w, root, "glm", |_, _, _, _| panic!("no retry")).is_err());
+        if outcome == "negative" {
+            let disputed = plan(&pair, &w, root)?;
+            assert_eq!(disputed["failed_sha256"], p["failed_sha256"]);
+            assert_eq!(disputed["negative_ids"], json!([id]));
+            let correction = root.join("correction");
+            let binding = begin_correction(&pair, &w, root, &correction)?;
+            write(
+                &correction,
+                DRAFT,
+                &json!({"binding":binding,"author":author,
+                "contributors":[author,"zai/glm-5.4"],"claims":[],"patterns":[],
+                "decisions":{"piece:0":{"disposition":"source_indeterminate",
+                    "evidence":p["pieces"],"rationale":"withhold disputed sign"}}}),
+            )?;
+            synthetic_source_review(&pair, &w, root, "kimi", json!([]), None)?;
+            let (proof, records) = project(&pair, &w, root)?;
+            assert!(records.is_empty());
+            let prior = &proof.audit["correction_of"];
+            assert_eq!(prior["verification"]["alternate"]["authorization"], grant);
+            assert_eq!(
+                prior["verification"]["alternate"]["failed_sha256"],
+                p["failed_sha256"]
+            );
+            assert_eq!(
+                prior["verification"]["alternate"]["failed_model_attempt"]["message"],
+                Value::Null
+            );
+            assert_eq!(prior["verification"]["start"]["binding"]["reviewer"], "glm");
+        } else if outcome == "malformed" {
+            assert!(plan(&pair, &w, root).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unavailable_null_message_does_not_authorize_a_human_handoff() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.first_key_value().unwrap();
+    let author = "openai-codex/gpt-6.3-astra";
+    write(
+        root,
+        DRAFT,
+        &json!({"binding":p["binding"],"author":author,
+        "contributors":[author],"claims":[c],"patterns":[],
+        "decisions":{"piece:0":{"disposition":{"include":[id]},
+            "evidence":p["pieces"],"rationale":"explicit sign"}}}),
+    )?;
+    assert!(
+        capture(&pair, &w, root, "opus", |_, _, _, _| anyhow::bail!(
+            "unavailable"
+        ))
+        .is_err()
+    );
+    let p = plan(&pair, &w, root)?;
+    let mut spans = vec![];
+    crate::graph::cards::collect(c, &mut spans)?;
+    let finding = |e: Value| {
+        json!({"supported":true,"entailment":"explicit sign",
+        "qualifications":"no restrictions","evidence":e})
+    };
+    write(
+        root,
+        HANDOFF,
+        &json!({"failed_sha256":p["failed_sha256"],"check":{
+        "draft_sha256":p["draft_sha256"],"reviewer":"independent reader",
+        "findings":{(id):finding(json!(spans)),
+            "decision:piece:0":finding(p["pieces"].clone())}}}),
+    )?;
+    assert!(project(&pair, &w, root).is_err());
+    Ok(())
+}
+
 #[test]
 fn independent_model_replay_requires_actual_family_and_every_source_finding() -> Result<()> {
     let s = fixture()?;
@@ -317,6 +651,11 @@ fn disputed_omission_requires_changed_records_and_an_independent_new_family() ->
         "moonshot-k3",
         "reader/generic-provider",
         "reviewer.gpt-5",
+        "Reviewer GPT-5",
+        "Independent Claude Opus",
+        "ChatGPT",
+        "codex-5",
+        "G P T-5",
     ] {
         let mut model_owner = owner.clone();
         model_owner["owner"] = json!(identity);
@@ -1416,6 +1755,141 @@ fn rejected_decisions_need_visible_changes_not_unrelated_records_or_rationales()
 }
 
 #[test]
+fn rejected_decision_meaning_cannot_return_by_reordering_or_duplicating_any_history() -> Result<()>
+{
+    use crate::graph::claims::Relation;
+    let s = fixture()?;
+    let text = "X is a symptom of Y. Z is a symptom of Y.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.len()],
+    )?;
+    let unit = s.unit("u")?;
+    let claims: Vec<_> = ["X", "Z"]
+        .iter()
+        .map(|name| {
+            let start = text.find(*name).unwrap();
+            Ok(Claim {
+                subject: s.anchor(&unit, start + 18..start + 19)?,
+                predicate: s.anchor(&unit, start + 2..start + 17)?,
+                object: s.anchor(&unit, start..start + 1)?,
+                relation: Relation::Sign,
+                qualifiers: vec![],
+            })
+        })
+        .collect::<Result<_>>()?;
+    let ids: Vec<_> = claims
+        .iter()
+        .map(|c| c.validate(&s))
+        .collect::<Result<_>>()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let author = "openai-codex/gpt-6.1-sol";
+    let claim = serde_json::to_value(&claims[0])?;
+    let histories = [
+        json!([p["pieces"][0], claim["object"][0]]),
+        json!([p["pieces"][0], claim["subject"][0]]),
+    ];
+    let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],
+        "claims":claims,"patterns":[],"decisions":{"piece:0":{
+            "disposition":{"include":ids},"evidence":histories[0],"rationale":"source signs"}}});
+    write(root, DRAFT, &proposal)?;
+    synthetic_source_review(&pair, &w, root, "opus", json!([]), Some("decision:piece:0"))?;
+    let original_draft = fs::read(root.join(DRAFT))?;
+    let original_start = fs::read(root.join("source-model.started"))?;
+    let original_receipt = fs::read(root.join("source-model.json"))?;
+    let first = root.join("correction");
+    proposal["binding"] = begin_correction(&pair, &w, root, &first)?;
+    proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+
+    // The owner route must reject the same model-labelled names as CHECK and
+    // HANDOFF; absence from this list is not evidence of a human identity.
+    let mut resolution: Value = serde_json::from_slice(&fs::read(first.join("resolution.json"))?)?;
+    for owner in [
+        "Reviewer GPT-5",
+        "Independent Claude Opus",
+        "ChatGPT",
+        "codex-5",
+    ] {
+        resolution["owner"] = json!(owner);
+        write(&first, "resolution.json", &resolution)?;
+        assert!(plan(&pair, &w, root).is_err(), "{owner}");
+    }
+    resolution["owner"] = json!("editor");
+    write(&first, "resolution.json", &resolution)?;
+
+    for (level, path) in [first.clone(), first.join("correction")].iter().enumerate() {
+        if level == 1 {
+            proposal["binding"] = begin_correction(&pair, &w, root, path)?;
+            proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6", "zai/glm-5.4"]);
+        }
+        for evidence in &histories[..=level] {
+            for reorder_ids in [false, true] {
+                for evidence_variant in 0..3 {
+                    proposal["decisions"]["piece:0"]["disposition"] = if reorder_ids {
+                        json!({"include":[ids[1],ids[0]]})
+                    } else {
+                        json!({"include":ids})
+                    };
+                    proposal["decisions"]["piece:0"]["evidence"] = match evidence_variant {
+                        0 => evidence.clone(),
+                        1 => json!([evidence[1], evidence[0]]),
+                        _ => json!([evidence[1], evidence[0], evidence[1], evidence[0]]),
+                    };
+                    proposal["decisions"]["piece:0"]["rationale"] = json!("reworded rationale");
+                    write(path, DRAFT, &proposal)?;
+                    let error = plan(&pair, &w, root).unwrap_err().to_string();
+                    assert!(
+                        error.contains("correction must change rejected decision"),
+                        "{error}"
+                    );
+                    assert!(
+                        capture(
+                            &pair,
+                            &w,
+                            root,
+                            if level == 0 { "glm" } else { "kimi" },
+                            |_, _, _, _| panic!("semantic retry")
+                        )
+                        .is_err()
+                    );
+                    assert!(!independent::attempted(path)?);
+                }
+            }
+        }
+        proposal["decisions"]["piece:0"]["evidence"] = if level == 0 {
+            histories[1].clone()
+        } else {
+            json!([p["pieces"][0]])
+        };
+        write(path, DRAFT, &proposal)?;
+        synthetic_source_review(
+            &pair,
+            &w,
+            root,
+            if level == 0 { "glm" } else { "kimi" },
+            json!([]),
+            if level == 0 {
+                Some("decision:piece:0")
+            } else {
+                None
+            },
+        )?;
+    }
+    let (_, admitted) = project(&pair, &w, root)?;
+    assert!(ids.iter().all(|id| admitted.contains_key(id)));
+    assert_eq!(fs::read(root.join(DRAFT))?, original_draft);
+    assert_eq!(fs::read(root.join("source-model.started"))?, original_start);
+    assert_eq!(fs::read(root.join("source-model.json"))?, original_receipt);
+    Ok(())
+}
+
+#[test]
 fn untyped_historical_issues_do_not_prove_omission_or_explicit_decision_rejection() -> Result<()> {
     let s = fixture()?;
     let text = "Unclear. X is a symptom of Y.";
@@ -1514,6 +1988,11 @@ fn human_source_review_needs_independent_findings_for_every_role_and_piece() -> 
         "moonshot-k3",
         "reviewer.gpt-5",
         "human/provider",
+        "Reviewer GPT-5",
+        "Independent Claude Opus",
+        "ChatGPT",
+        "codex-5",
+        "G P T-5",
     ] {
         check["reviewer"] = json!(identity);
         write(dir.path(), CHECK, &check)?;

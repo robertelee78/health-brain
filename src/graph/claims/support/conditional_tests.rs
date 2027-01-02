@@ -201,30 +201,58 @@ fn botanical_emphasis_does_not_make_descriptive_prose_a_recipe() -> Result<()> {
 
 #[test]
 fn shared_verb_does_not_transfer_frequency_to_the_first_target() -> Result<()> {
-    let text = "The infusion is given for cough, and sometimes for pain.";
-    let s = fixture(text)?;
-    let u = s.unit("u")?;
-    let cite = |word: &str| {
-        let start = text.find(word).unwrap();
-        s.anchor(&u, start..start + word.len())
-    };
-    let mut c = Claim {
-        relation: Relation::RelievesSymptom,
-        subject: cite("The infusion")?,
-        predicate: cite("is given for cough, and sometimes for")?,
-        object: cite("pain")?,
-        qualifiers: vec![Qualifier {
-            target: Target::Relation,
-            detail: Detail::Frequency(Frequency::Sometimes),
-            evidence: cite("sometimes")?,
-        }],
-    };
-    c.check_source_review(&s)?;
-    c.object = cite("cough")?;
-    assert!(c.check_source_review(&s).is_err());
-    c.qualifiers.clear();
-    c.predicate = cite("is given for")?;
-    c.check_source_review(&s)?;
+    for (text, wide, word, detail) in [
+        (
+            "The infusion is given for cough, and sometimes for pain.",
+            "is given for cough, and sometimes for",
+            "sometimes",
+            Detail::Frequency(Frequency::Sometimes),
+        ),
+        (
+            "The infusion is given for cough, and never for pain.",
+            "is given for cough, and never for",
+            "never",
+            Detail::Frequency(Frequency::Never),
+        ),
+        (
+            "The infusion is given for cough, but not for pain.",
+            "is given for cough, but not for",
+            "not",
+            Detail::Polarity(Polarity::Negative),
+        ),
+    ] {
+        let s = fixture(text)?;
+        let u = s.unit("u")?;
+        let cite = |word: &str| {
+            let start = text.find(word).unwrap();
+            s.anchor(&u, start..start + word.len())
+        };
+        let mut c = Claim {
+            relation: Relation::RelievesSymptom,
+            subject: cite("The infusion")?,
+            predicate: cite(wide)?,
+            object: cite("pain")?,
+            qualifiers: vec![Qualifier {
+                target: Target::Relation,
+                detail,
+                evidence: cite(word)?,
+            }],
+        };
+        c.check_source_review(&s)?;
+        let full = c.predicate.clone();
+        c.predicate = cite("is given for")?;
+        assert!(c.check_source_review(&s).is_err());
+        let qualifier = c.qualifiers.pop().unwrap();
+        assert!(c.check_source_review(&s).is_err());
+        c.predicate = full;
+        assert!(c.check_source_review(&s).is_err());
+        c.qualifiers.push(qualifier);
+        c.object = cite("cough")?;
+        assert!(c.check_source_review(&s).is_err());
+        c.qualifiers.clear();
+        c.predicate = cite("is given for")?;
+        c.check_source_review(&s)?;
+    }
     Ok(())
 }
 
@@ -326,8 +354,44 @@ fn explicit_therapeutic_value_and_introductory_relief_keep_direction() -> Result
                 evidence: cite("sometimes")?,
             });
         }
+        if text.starts_with("In relieving") {
+            assert!(c.check_source_review(&s).is_err());
+            c.qualifiers.push(Qualifier {
+                target: Target::Relation,
+                detail: Detail::Degree,
+                evidence: cite("a useful agent")?,
+            });
+        }
         c.check_source_review(&s)?;
         std::mem::swap(&mut c.subject, &mut c.object);
+        assert!(c.check_source_review(&s).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn introductory_purpose_is_not_itself_an_assertion_of_relief() -> Result<()> {
+    for main in ["is useless", "is of little value", "fails"] {
+        let text = format!("In relieving pain, the balm {main}.");
+        let s = fixture(&text)?;
+        let u = s.unit("u")?;
+        let cite = |word: &str| {
+            let start = text.find(word).unwrap();
+            s.anchor(&u, start..start + word.len())
+        };
+        let mut c = Claim {
+            relation: Relation::RelievesSymptom,
+            subject: cite("the balm")?,
+            predicate: cite("relieving")?,
+            object: cite("pain")?,
+            qualifiers: vec![],
+        };
+        assert!(c.check_source_review(&s).is_err());
+        c.qualifiers.push(Qualifier {
+            target: Target::Relation,
+            detail: Detail::Degree,
+            evidence: cite(main)?,
+        });
         assert!(c.check_source_review(&s).is_err());
     }
     Ok(())

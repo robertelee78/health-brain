@@ -37,15 +37,42 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
         .nth(p.span.start - sentence.start)
         .context("missing predicate")?
         .0;
-    // A contrasting assertion has its own condition, not this predicate's.
+    // A shared verb can precede several targets. Attach the clause to the
+    // actual assertion endpoint, not merely to the start of that verb.
+    let endpoint = claim
+        .subject
+        .iter()
+        .chain(&claim.object)
+        .filter(|e| {
+            e.unit == p.unit
+                && e.span.scan == sentence.scan
+                && sentence.start <= e.span.start
+                && e.span.end <= sentence.end
+        })
+        .map(|e| e.span.start)
+        .max()
+        .context("missing local assertion endpoint")?;
+    let assertion = text
+        .char_indices()
+        .nth(endpoint - sentence.start)
+        .context("missing assertion endpoint")?
+        .0
+        .max(predicate);
+    let predicate_end = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain(std::iter::once(text.len()))
+        .nth(p.span.end - sentence.start)
+        .context("missing predicate end")?;
+    // A contrasting assertion has its own condition.
     let mut left = 0;
     let mut right = text.len();
     for (cut, connector) in [(" but ", " but "), (" whereas ", " whereas ")] {
-        if let Some(i) = text[..predicate].rfind(cut) {
+        if let Some(i) = text[..assertion].rfind(cut) {
             left = left.max(i + connector.len());
         }
-        if let Some(i) = text[predicate..].find(cut) {
-            right = right.min(predicate + i);
+        if let Some(i) = text[assertion..].find(cut) {
+            right = right.min(assertion + i);
         }
     }
     // A coordinated introductory condition belongs to the new assertion.
@@ -76,16 +103,20 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
             markers(&text[start..end]).nth(1).is_none() && words(&text[end + 1..]).next().is_some(),
             "ambiguous coordinated condition needs scope review"
         );
-        if predicate < cut {
+        if assertion < cut {
             right = right.min(cut);
         } else {
             ensure!(
-                predicate > end,
+                assertion > end,
                 "ambiguous coordinated condition needs scope review"
             );
             left = left.max(start);
         }
     }
+    ensure!(
+        predicate_end <= right && (predicate >= left || predicate_end > left),
+        "predicate omits or crosses the target's governing clause"
+    );
     let mut cues = markers(&text[left..right]).map(|i| left + i);
     let mut conditions = claim
         .qualifiers
@@ -102,14 +133,18 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
         cues.next().is_none() && !text[left..right].contains([':', '|', '\n']),
         "ambiguous care condition needs scope review"
     );
-    let end = if start < predicate {
+    let end = if start < assertion {
         start
-            + text[start..predicate]
+            + text[start..assertion]
                 .find(',')
                 .context("ambiguous introductory condition")?
     } else {
         right
     };
+    ensure!(
+        predicate >= left || start >= assertion || predicate_end > end,
+        "shared predicate omits the target's governing condition"
+    );
     let clause = text[start..end].trim_end();
     let offset = sentence.start + text[..start].chars().count();
     let span = Slice {
@@ -229,6 +264,73 @@ mod coordinated_tests {
                 assert!(local(&claim, sentence, &lower).is_ok(), "{text}");
                 claim.qualifiers.pop();
                 assert!(local(&claim, sentence, &lower).is_err(), "{text}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn shared_verb_conditions_follow_the_target_and_require_its_clause() -> Result<()> {
+        for (text, wide, condition) in [
+            (
+                "The infusion is given for cough, and, if severe, for pain.",
+                "is given for cough, and, if severe, for",
+                "if severe",
+            ),
+            (
+                "The infusion is given for cough but for pain only when severe.",
+                "is given for cough but for",
+                "only when severe",
+            ),
+        ] {
+            let source = fixture(text)?;
+            let unit = source.unit("u")?;
+            let cite = |phrase: &str| {
+                let start = text.find(phrase).unwrap();
+                source.anchor(&unit, start..start + phrase.len())
+            };
+            let sentence = Slice {
+                scan: 1,
+                start: 0,
+                end: text.chars().count() - 1,
+            };
+            let lower = &text.to_ascii_lowercase()[..text.len() - 1];
+            for target in ["cough", "pain"] {
+                for predicate in ["is given for", wide] {
+                    for qualifier in [None, Some("severe"), Some(condition)] {
+                        let claim = Claim {
+                            relation: Relation::RelievesSymptom,
+                            subject: cite("The infusion")?,
+                            predicate: cite(predicate)?,
+                            object: cite(target)?,
+                            qualifiers: if let Some(phrase) = qualifier {
+                                vec![Qualifier {
+                                    target: Target::Relation,
+                                    detail: Detail::Condition,
+                                    evidence: cite(phrase)?,
+                                }]
+                            } else {
+                                vec![]
+                            },
+                        };
+                        let allowed = (target == "cough"
+                            && predicate == "is given for"
+                            && qualifier.is_none())
+                            || (target == "pain"
+                                && predicate == wide
+                                && qualifier == Some(condition));
+                        assert_eq!(
+                            local(&claim, sentence, lower).is_ok(),
+                            allowed,
+                            "{text}: {target}, {predicate}, {qualifier:?}"
+                        );
+                        assert_eq!(
+                            claim.check_source_review(&source).is_ok(),
+                            allowed,
+                            "{text}: {target}, {predicate}, {qualifier:?}"
+                        );
+                    }
+                }
             }
         }
         Ok(())

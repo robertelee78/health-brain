@@ -444,6 +444,44 @@ impl Claim {
                                     .any(|x| covers(x, &e.unit, e.span)))),
                     "reversed or ambiguous introductory care roles"
                 );
+                let remedy = self
+                    .subject
+                    .iter()
+                    .find(|e| local(e) && e.span.start > boundary)
+                    .context("missing remedy in the value assertion")?;
+                ensure!(
+                    self.qualifiers.iter().any(|q| {
+                        let [value] = q.evidence.as_slice() else {
+                            return false;
+                        };
+                        if q.target != Target::Relation
+                            || q.detail != Detail::Degree
+                            || !local(value)
+                            || value.span.start < remedy.span.end
+                        {
+                            return false;
+                        }
+                        let bridge: String = lower
+                            .chars()
+                            .skip(remedy.span.end - sentence.start)
+                            .take(value.span.start - remedy.span.end)
+                            .collect();
+                        let suffix: String = lower
+                            .chars()
+                            .skip(value.span.end - sentence.start)
+                            .collect();
+                        let wording = value.quote.to_ascii_lowercase();
+                        let mut tokens = wording
+                            .split(|c: char| !c.is_alphabetic())
+                            .filter(|w| !w.is_empty());
+                        matches!(bridge.trim(), "is" | "are")
+                            && tokens.clone().any(|w| matches!(w, "valuable" | "useful"))
+                            && !tokens
+                                .any(|w| matches!(w, "not" | "no" | "little" | "useless" | "fails"))
+                            && suffix.trim_matches(|c: char| !c.is_alphabetic()).is_empty()
+                    }),
+                    "introductory purpose requires a cited affirmative value assertion"
+                );
             } else {
                 let (first, second) = if passive {
                     (&self.object, &self.subject)
@@ -870,17 +908,37 @@ impl Claim {
                     }
                 }
             }
-            if detail != Detail::Exception
-                && boundaries.iter().any(|&cut| {
-                    (span.start < cut) != (p.span.start < cut)
-                        && !(covers(p, &p.unit, span)
-                            && self
-                                .object
-                                .iter()
-                                .all(|e| local(e) && (e.span.start < cut) == (span.start < cut)))
-                })
-            {
-                continue;
+            let sentence_rate = prospective
+                && matches!(self.relation, Relation::Sign | Relation::Progression)
+                && frequency == Some(span.start)
+                && inherited.is_some()
+                && !lower.contains(" but ")
+                && !lower.contains(" whereas ")
+                && !lower.contains(" or ");
+            if detail != Detail::Exception && !sentence_rate {
+                let endpoints = if words.ends_with(&["by"])
+                    && words
+                        .iter()
+                        .any(|w| matches!(*w, "treated" | "relieved" | "caused"))
+                {
+                    &self.subject
+                } else {
+                    &self.object
+                };
+                if boundaries.iter().any(|&cut| {
+                    endpoints
+                        .iter()
+                        .any(|e| local(e) && (e.span.start < cut) != (span.start < cut))
+                }) {
+                    continue;
+                }
+                ensure!(
+                    !boundaries
+                        .iter()
+                        .any(|&cut| (span.start < cut) != (p.span.start < cut))
+                        || covers(p, &p.unit, span),
+                    "shared predicate must cite the target's governing qualifier"
+                );
             }
             // A new auxiliary or negative preposition can open a second
             // assertion. Do not transfer it back onto a completed first one.

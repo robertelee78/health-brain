@@ -876,9 +876,17 @@ mod tests {
             let start = body.find(quote).unwrap();
             json!({"unit":name,"revision":source,"quote":quote,"span":{"scan":1,"start":start,"end":start+quote.len()}})
         };
-        let review = |relation: &str, predicate: &str, object: &str, qualifiers: Value| {
+        let review = |relation: &str,
+                      predicate: &str,
+                      object: &str,
+                      occurrence: usize,
+                      qualifiers: Value| {
+            let start = body.match_indices(object).nth(occurrence).unwrap().0;
+            let mut evidence = cite(object);
+            evidence["span"]["start"] = json!(start);
+            evidence["span"]["end"] = json!(start + object.len());
             json!({"reviewer":"test","rationale":"fixture","claim":{"relation":relation,
-                "subject":[cite(name)],"predicate":[cite(predicate)],"object":[cite(object)],"qualifiers":qualifiers}})
+                "subject":[cite(name)],"predicate":[cite(predicate)],"object":[evidence],"qualifiers":qualifiers}})
         };
         let q = |kind: &str, quote: &str| json!({"target":"claim","evidence":[cite(quote)],"detail":{"kind":kind}});
         let mut positive = q("polarity", "does");
@@ -888,10 +896,10 @@ mod tests {
         let adults = q("population", "adults");
         let exception = q("exception", "except on glass");
         Ok(json!({"database":name,"sha256":sha,"reviews":[
-            review("ingredient","contains","salt",json!([])),
-            review("preparation_step","stir","slowly",json!([])),
-            review("expected_benefit","does","stain",json!([positive,adults,exception])),
-            review("expected_benefit","does not","stain",json!([negative,adults,exception,q("condition","on glass")])),
+            review("ingredient","contains","salt",0,json!([])),
+            review("preparation_step","stir","slowly",0,json!([])),
+            review("expected_benefit","does","stain",0,json!([positive,adults,exception])),
+            review("expected_benefit","does not","stain",1,json!([negative,adults,exception,q("condition","on glass")])),
         ]}))
     }
 
