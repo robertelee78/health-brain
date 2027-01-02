@@ -435,28 +435,51 @@ fn a_reviewed_neighbor_survives_a_disputed_qualification_in_the_same_piece() -> 
 
 #[test]
 fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -> Result<()> {
-    for (remedy, restriction, survives) in [
-        ("The ointment", "This ointment", true),
-        ("Sulphur ointment", "The ointment", true),
-        ("This ointment", "The sulphur ointment", true),
-        ("The ointment", "This remedy", false),
-        ("The ointment", "Both", false),
-        ("Sulphur ointment", "This remedy", true),
-        ("The sulphur ointment", "This remedy", true),
+    for (remedy, restriction, prior, bridge_name, expected) in [
+        ("The ointment", "This ointment", "", "", 1),
+        ("Sulphur ointment", "The ointment", "", "", 1),
+        ("This ointment", "The sulphur ointment", "", "", 1),
+        ("The ointment", "This remedy", "", "", 0),
+        ("The ointment", "Both", "", "", 0),
+        ("Sulphur ointment", "This remedy", "", "Sulphur ointment", 1),
+        (
+            "The sulphur ointment",
+            "This remedy",
+            "",
+            "The sulphur ointment",
+            1,
+        ),
+        ("Sulphur ointment", "This remedy", "The ointment", "", 1),
+        ("Sulphur ointment", "This remedy", "Eczema", "", 0),
+        ("Sulphur ointment", "This remedy", "", "The ointment", 1),
+        (
+            "Sulphur ointment",
+            "This remedy",
+            "Zinc paste",
+            "Sulphur ointment",
+            3,
+        ),
     ] {
         let s = source()?;
-        let bridge = survives && restriction == "This remedy";
-        let continuation = if bridge {
-            " This remedy relieves pain."
+        let bridge = !bridge_name.is_empty();
+        let continuation = if !bridge {
+            String::new()
+        } else if bridge_name == remedy {
+            " This remedy relieves pain.".into()
         } else {
-            ""
+            format!(" {bridge_name} is applied nightly. This remedy relieves pain.")
+        };
+        let intro = if prior.is_empty() {
+            String::new()
+        } else {
+            format!("{prior}. ")
         };
         for (scan, text) in [
             (
                 1,
                 format!("{remedy} relieves itching.{continuation} Powder relieves soreness."),
             ),
-            (2, format!("{restriction} is forbidden in infants.")),
+            (2, format!("{intro}{restriction} is forbidden in infants.")),
         ] {
             s.db.execute("UPDATE page SET body=? WHERE scan=?", (&text, scan))?;
             s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article'),'$.pieces[0].span.end',?) WHERE json_extract(record,'$.pieces[0].span.scan')=?",(text.chars().count(),scan))?;
@@ -469,16 +492,24 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         );
         if bridge {
             care["claims"].as_array_mut().unwrap().push(json!({
-                "edge":{"relation":"relieves_symptom","from_remedy":[cite(remedy,1)[0],cite("This remedy",1)[0]],"to_symptom":cite("pain",1)},
-                "predicate":cite("relieves",2),"qualifiers":[{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(remedy,1)}]}));
+                "edge":{"relation":"relieves_symptom","from_remedy":[cite(bridge_name,1)[0],cite("This remedy",1)[0]],"to_symptom":cite("pain",1)},
+                "predicate":cite("relieves",2),"qualifiers":[{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(bridge_name,1)}]}));
         }
         care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("soreness",1)},"predicate":cite("relieves",if bridge {3} else {2}),"qualifiers":[]}));
         readings::source_fixture(&s, root, 0, &care)?;
         let warning = |relation: &str| {
-            answer(
+            let mut result = answer(
                 json!({"relation":relation,"from_intervention":cite(restriction,1),"to_restriction":cite("infants",1)}),
                 "is forbidden in",
-            )
+            );
+            if !prior.is_empty() {
+                if prior != "Eczema" {
+                    result["claims"][0]["edge"]["from_intervention"] =
+                        json!([cite(prior, 1)[0], cite(restriction, 1)[0]]);
+                }
+                result["claims"][0]["qualifiers"] = json!([{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(prior,1)}]);
+            }
+            result
         };
         readings::first_readings(
             &s,
@@ -517,10 +548,13 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
             .map(|c| c.subject[0].quote.as_str())
             .collect();
         assert_eq!(
-            retained,
-            if survives { vec!["Powder"] } else { vec![] },
-            "{remedy} / {restriction}"
+            retained.len(),
+            expected,
+            "{remedy} / {prior} / {restriction} / {bridge_name}: {retained:?}"
         );
+        if expected > 0 {
+            assert!(retained.contains(&"Powder"));
+        }
     }
     Ok(())
 }

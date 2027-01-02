@@ -18,9 +18,13 @@ struct Restrictions<'a> {
 struct Name {
     words: String,
     referential: bool,
+    inherited: bool,
 }
 
 impl Name {
+    fn explicit(&self) -> bool {
+        self.inherited || !self.referential
+    }
     fn parse(text: &str) -> Option<Self> {
         let mut words = crate::graph::identity::lookup::words(text);
         let mut referential = false;
@@ -55,7 +59,11 @@ impl Name {
                 | "said"
                 | "the"
         ))
-        .then_some(Self { words, referential })
+        .then_some(Self {
+            words,
+            referential,
+            inherited: false,
+        })
     }
 
     fn shortened(&self, other: &Self) -> bool {
@@ -77,11 +85,8 @@ fn names(anchors: &[crate::graph::Evidence], inherited: usize) -> Vec<Name> {
         .enumerate()
         .filter_map(|(i, e)| {
             let mut name = Name::parse(&e.quote)?;
-            // An explicitly cited antecedent is binding even when the source
-            // prints a definite article before its name.
-            if i >= inherited {
-                name.referential = false;
-            }
+            // Citation provenance does not change the printed wording.
+            name.inherited = i >= inherited;
             Some(name)
         })
         .collect()
@@ -111,25 +116,38 @@ impl<'a> Restrictions<'a> {
         let mut reached = BTreeSet::new();
         let mut antecedents = Vec::new();
         for anchors in &self.anchors {
-            let named = anchors.iter().any(|a| !a.referential);
+            let named = anchors.iter().any(Name::explicit);
+            let bounded = anchors.iter().any(|a| !a.inherited && !a.referential);
             let mut matched = false;
             for (id, care) in &self.care {
-                let explicit = named && care.iter().any(|c| !c.referential);
+                let explicit = named && care.iter().any(Name::explicit);
                 if care.iter().any(|c| {
-                    (!explicit || !c.referential)
+                    (!explicit || c.explicit())
                         && anchors
                             .iter()
-                            .any(|a| (!explicit || !a.referential) && a.matches(c))
+                            .any(|a| (!explicit || a.explicit()) && a.matches(c))
                 }) {
                     matched = true;
                     if reached.insert(*id) {
-                        antecedents.extend(care.iter().filter(|c| !c.referential));
+                        antecedents.extend(care.iter().filter(|c| c.explicit()));
                     }
-                } else if care.is_empty() {
+                } else if !care.iter().any(Name::explicit)
+                    && care.iter().all(|n| {
+                        matches!(
+                            n.words.as_str(),
+                            "remedy"
+                                | "treatment"
+                                | "medicine"
+                                | "preparation"
+                                | "drug"
+                                | "measure"
+                        )
+                    })
+                {
                     reached.insert(*id);
                 }
             }
-            if !matched && !named {
+            if !matched && !bounded {
                 pending.extend(self.care.iter().map(|(id, _)| *id));
                 return;
             }
@@ -142,13 +160,13 @@ impl<'a> Restrictions<'a> {
                 if reached.contains(*id) {
                     continue;
                 }
-                let explicit = care.iter().any(|c| !c.referential);
+                let explicit = care.iter().any(Name::explicit);
                 if care
                     .iter()
-                    .any(|c| (!explicit || !c.referential) && name.matches(c))
+                    .any(|c| (!explicit || c.explicit()) && name.matches(c))
                 {
                     reached.insert(*id);
-                    antecedents.extend(care.iter().filter(|c| !c.referential));
+                    antecedents.extend(care.iter().filter(|c| c.explicit()));
                 }
             }
         }
