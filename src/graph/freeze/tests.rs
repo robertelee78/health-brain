@@ -441,6 +441,16 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         ("This ointment", "The sulphur ointment", "", "", 1),
         ("The ointment", "This remedy", "", "", 0),
         ("The ointment", "Both", "", "", 0),
+        (
+            "Sulphur ointment",
+            "These remedies",
+            "",
+            "Sulphur ointment",
+            0,
+        ),
+        ("Sulphur ointment", "These remedies", "", "", 0),
+        ("These remedies", "Sulphur ointment", "", "", 1),
+        ("Sulphur ointment", "Medicines", "", "", 0),
         ("Sulphur ointment", "This remedy", "", "Sulphur ointment", 0),
         (
             "The sulphur ointment",
@@ -469,8 +479,21 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         ),
     ] {
         let s = source()?;
+        let plural = restriction == "These remedies";
         let bridge = !bridge_name.is_empty();
-        let continuation = if !bridge {
+        let verb = if remedy == "These remedies" {
+            "relieve"
+        } else {
+            "relieves"
+        };
+        let warning_verb = if plural || restriction == "Medicines" || restriction == "Both" {
+            "are forbidden in"
+        } else {
+            "is forbidden in"
+        };
+        let continuation = if plural {
+            " These remedies relieve pain.".into()
+        } else if !bridge {
             String::new()
         } else if bridge_name == remedy {
             " This remedy relieves pain.".into()
@@ -485,9 +508,9 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         for (scan, text) in [
             (
                 1,
-                format!("{remedy} relieves itching.{continuation} Powder relieves soreness."),
+                format!("{remedy} {verb} itching.{continuation} Powder relieves soreness."),
             ),
-            (2, format!("{intro}{restriction} is forbidden in infants.")),
+            (2, format!("{intro}{restriction} {warning_verb} infants.")),
         ] {
             s.db.execute("UPDATE page SET body=? WHERE scan=?", (&text, scan))?;
             s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Chapter','Article'),'$.pieces[0].span.end',?) WHERE json_extract(record,'$.pieces[0].span.scan')=?",(text.chars().count(),scan))?;
@@ -496,19 +519,31 @@ fn article_replay_limits_disputed_restrictions_to_identifiable_interventions() -
         let root = dir.path();
         let mut care = answer(
             json!({"relation":"relieves_symptom","from_remedy":cite(remedy,1),"to_symptom":cite("itching",1)}),
-            "relieves",
+            verb,
         );
-        if bridge {
+        if bridge || plural {
+            let phrase = if plural {
+                "These remedies"
+            } else {
+                "This remedy"
+            };
+            let mut subject = cite(phrase, 1);
+            let mut qualifiers = json!([]);
+            if bridge {
+                subject = json!([cite(bridge_name, 1)[0], subject[0]]);
+                qualifiers = json!([{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(bridge_name,1)}]);
+            }
             care["claims"].as_array_mut().unwrap().push(json!({
-                "edge":{"relation":"relieves_symptom","from_remedy":[cite(bridge_name,1)[0],cite("This remedy",1)[0]],"to_symptom":cite("pain",1)},
-                "predicate":cite("relieves",2),"qualifiers":[{"kind":"inherited_scope","target":"subject","value":null,"evidence":cite(bridge_name,1)}]}));
+                "edge":{"relation":"relieves_symptom","from_remedy":subject,"to_symptom":cite("pain",1)},
+                "predicate":cite(if plural {"relieve"} else {"relieves"},2),"qualifiers":qualifiers}));
         }
-        care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("soreness",1)},"predicate":cite("relieves",if bridge {3} else {2}),"qualifiers":[]}));
+        let occurrence = 1 + u8::from(verb == "relieves") + u8::from(bridge && !plural);
+        care["claims"].as_array_mut().unwrap().push(json!({"edge":{"relation":"relieves_symptom","from_remedy":cite("Powder",1),"to_symptom":cite("soreness",1)},"predicate":cite("relieves",occurrence),"qualifiers":[]}));
         readings::source_fixture(&s, root, 0, &care)?;
         let warning = |relation: &str| {
             let mut result = answer(
                 json!({"relation":relation,"from_intervention":cite(restriction,1),"to_restriction":cite("infants",1)}),
-                "is forbidden in",
+                warning_verb,
             );
             if !prior.is_empty() {
                 if prior != "Eczema" {

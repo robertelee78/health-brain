@@ -25,7 +25,18 @@ impl Name {
     fn generic(&self) -> bool {
         matches!(
             self.words.as_str(),
-            "remedy" | "treatment" | "medicine" | "preparation" | "drug" | "measure"
+            "remedy"
+                | "remedies"
+                | "treatment"
+                | "treatments"
+                | "medicine"
+                | "medicines"
+                | "preparation"
+                | "preparations"
+                | "drug"
+                | "drugs"
+                | "measure"
+                | "measures"
         )
     }
 
