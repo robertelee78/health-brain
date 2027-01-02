@@ -42,12 +42,17 @@ fn route(path: &[String], text: &str) -> Branch {
     let mut branch = None;
     // Only an actual subheading or a marked lead-in is a routing cue. A
     // condition title or an incidental word in prose cannot prune the labels.
-    let heading = text
-        .trim_start()
-        .strip_prefix("***")
-        .and_then(|s| s.split_once("***"))
-        .map(|(h, _)| h);
-    for label in path.iter().skip(2).map(String::as_str).chain(heading) {
+    let headings = text.lines().filter_map(|line| {
+        let line = line.trim_start();
+        let body = line.trim_start_matches('*');
+        let width = line.len() - body.len();
+        if !(1..=3).contains(&width) {
+            return None;
+        }
+        let (label, rest) = body.split_once(&line[..width])?;
+        (rest.trim_start().starts_with('—') || rest.trim().is_empty()).then_some(label)
+    });
+    for label in path.iter().skip(2).map(String::as_str).chain(headings) {
         let candidate = match label
             .trim_matches(|c: char| !c.is_alphanumeric())
             .to_ascii_lowercase()
@@ -67,7 +72,37 @@ fn route(path: &[String], text: &str) -> Branch {
             _ => return Branch::All,
         });
     }
-    branch.unwrap_or(Branch::All)
+    let Some(branch) = branch else {
+        return Branch::All;
+    };
+    // A section on treatment can also explain what caused the illness.
+    // Contrary cues may widen the grammar, never assert a relation or
+    // narrow an otherwise unclassified passage.
+    let mut previous = "";
+    for word in text
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+    {
+        let cue = if (word.eq_ignore_ascii_case("from")
+            && ["results", "result", "arises", "arise"]
+                .iter()
+                .any(|w| previous.eq_ignore_ascii_case(w)))
+            || (previous.eq_ignore_ascii_case("caused") && word.eq_ignore_ascii_case("by"))
+        {
+            Some(Relation::AttributedCause)
+        } else if previous.eq_ignore_ascii_case("symptoms") && word.eq_ignore_ascii_case("are") {
+            Some(Relation::Sign)
+        } else if previous.eq_ignore_ascii_case("treatment") && word.eq_ignore_ascii_case("of") {
+            Some(Relation::TreatsCondition)
+        } else {
+            None
+        };
+        if cue.is_some_and(|r| !branch.includes(r)) {
+            return Branch::All;
+        }
+        previous = word;
+    }
+    branch
 }
 
 fn compile(branch: Branch, selectors: Value) -> Value {
@@ -131,6 +166,23 @@ mod tests {
         path[2] = "Cause".to_owned();
         assert_eq!(route(&path, "Fever"), Branch::Course);
         assert_eq!(route(&path, "***Symptoms.***—Fever"), Branch::All);
+    }
+    #[test]
+    fn contrary_evidence_widens_but_never_creates_a_route() {
+        let path = vec!["Chapter".into(), "Condition".into()];
+        let mixed = "The disease results\nfrom exposure.";
+        assert_eq!(route(&path, mixed), Branch::All);
+        assert_eq!(
+            route(&path, &format!("***Treatment.***—{mixed}")),
+            Branch::All
+        );
+        assert_eq!(route(&path, &format!("*Cause.*—{mixed}")), Branch::Course);
+        assert_eq!(
+            route(&path, "*Symptoms.*—Pain.\n**Treatment.**—Rest."),
+            Branch::All
+        );
+        assert_eq!(route(&path, "*Symptoms.*—Pain."), Branch::Observation);
+        assert_eq!(route(&path, "*Symptoms* were absent."), Branch::All);
     }
     #[test]
     fn branch_excludes_wrong_role_but_never_forces_a_positive() -> Result<()> {
