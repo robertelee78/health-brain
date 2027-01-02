@@ -88,6 +88,88 @@ fn frequency_of_use_does_not_govern_ingredients() -> Result<()> {
 }
 
 #[test]
+fn optional_step_does_not_make_its_stated_benefit_merely_possible() -> Result<()> {
+    let text =
+        "For the bandage, reverse turns may be made, which will allow the spindle to be removed.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let rate = Qualifier {
+        target: Target::Relation,
+        detail: Detail::Modality(Modality::Possible),
+        evidence: cite("may")?,
+    };
+    let step = Claim {
+        relation: Relation::PreparationStep,
+        subject: cite("the bandage")?,
+        predicate: cite("may be made")?,
+        object: cite("reverse turns")?,
+        qualifiers: vec![rate.clone()],
+    };
+    let group = BTreeMap::from([(step.validate(&s)?, step)]);
+    group
+        .values()
+        .next()
+        .unwrap()
+        .check_source_group(&s, &group)?;
+    let mut benefit = Claim {
+        relation: Relation::ExpectedBenefit,
+        subject: cite("reverse turns may be made")?,
+        predicate: cite("will allow")?,
+        object: cite("the spindle to be removed")?,
+        qualifiers: vec![],
+    };
+    assert!(benefit.check_source_review(&s).is_err());
+    benefit.check_source_group(&s, &group)?;
+    benefit.qualifiers.push(rate);
+    assert!(benefit.check_source_group(&s, &group).is_err());
+    benefit.qualifiers.clear();
+    benefit.subject = cite("reverse turns")?;
+    assert!(benefit.check_source_group(&s, &group).is_err());
+    Ok(())
+}
+
+#[test]
+fn coordinated_finishing_condition_does_not_restrict_the_previous_step() -> Result<()> {
+    let text = "The edges should be kept true, and, when finished, the threads should be removed.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut c = Claim {
+        relation: Relation::PreparationStep,
+        subject: cite("The edges")?,
+        predicate: cite("should be kept")?,
+        object: cite("true")?,
+        qualifiers: vec![Qualifier {
+            target: Target::Relation,
+            detail: Detail::Modality(Modality::Recommended),
+            evidence: cite("should be kept")?,
+        }],
+    };
+    c.check_source_review(&s)?;
+    c.qualifiers.push(Qualifier {
+        target: Target::Claim,
+        detail: Detail::Condition,
+        evidence: cite("when finished")?,
+    });
+    assert!(c.check_source_review(&s).is_err());
+    c.subject = cite("the threads")?;
+    c.predicate = cite("should be removed")?;
+    c.object = cite("removed")?;
+    c.qualifiers[0].evidence = c.predicate.clone();
+    c.check_source_review(&s)?;
+    c.qualifiers.pop();
+    assert!(c.check_source_review(&s).is_err());
+    Ok(())
+}
+
+#[test]
 fn possibility_in_a_recipe_requires_the_exact_auxiliary() -> Result<()> {
     let text = "The infusion can be made by steeping.";
     let s = fixture(text)?;

@@ -2,6 +2,56 @@ use super::*;
 use crate::graph::readings::tests::{fixture, sign};
 
 #[test]
+fn independent_human_can_close_only_a_bound_empty_provider_failure() -> Result<()> {
+    let s = fixture()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let entries = Reading::parse(&sign(), &w)?.entries;
+    let (id, c) = entries.first_key_value().unwrap();
+    let author = "openai-codex/gpt-6.3-astra";
+    write(
+        root,
+        DRAFT,
+        &json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[c],"patterns":[],"decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"explicit sign"}}}),
+    )?;
+    assert!(
+        capture(&pair, &w, root, "opus", |_, _, _, _| anyhow::bail!(
+            "provider failure"
+        ))
+        .is_err()
+    );
+    let mut failed: Value = serde_json::from_slice(&fs::read(root.join("source-model.failed"))?)?;
+    failed["message"] = json!({"provider":"anthropic","model":"claude-opus-5-6","stopReason":"error","content":[],"errorStatus":429});
+    write(root, "source-model.failed", &failed)?;
+    assert!(project(&pair, &w, root).is_err());
+    let p = plan(&pair, &w, root)?;
+    let mut spans = vec![];
+    crate::graph::cards::collect(c, &mut spans)?;
+    let finding = |e: Value| json!({"supported":true,"entailment":"X is explicitly a sign of Y","qualifications":"no stated restrictions","evidence":e});
+    let mut handoff = json!({"failed_sha256":p["failed_sha256"],"check":{"draft_sha256":p["draft_sha256"],"reviewer":"independent reader","findings":{(id):finding(json!(spans)),"decision:piece:0":finding(p["pieces"].clone())}}});
+    write(root, HANDOFF, &handoff)?;
+    let (proof, actual) = project(&pair, &w, root)?;
+    assert_eq!(actual, entries);
+    assert_eq!(proof.audit["failed_model_attempt"], failed);
+    assert!(proof.audit.get("model_verified").is_none());
+    assert!(capture(&pair, &w, root, "glm", |_, _, _, _| panic!("retry")).is_err());
+    handoff["check"]["reviewer"] = json!(author);
+    write(root, HANDOFF, &handoff)?;
+    assert!(project(&pair, &w, root).is_err());
+    handoff["check"]["reviewer"] = json!("independent reader");
+    handoff["failed_sha256"] = json!("stale");
+    write(root, HANDOFF, &handoff)?;
+    assert!(project(&pair, &w, root).is_err());
+    failed["message"]["content"] = json!([{"text":"dispute"}]);
+    write(root, "source-model.failed", &failed)?;
+    assert!(plan(&pair, &w, root).is_err());
+    Ok(())
+}
+#[test]
 fn independent_model_replay_requires_actual_family_and_every_source_finding() -> Result<()> {
     let s = fixture()?;
     let units = s.units()?;

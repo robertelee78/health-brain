@@ -11,6 +11,7 @@ const REVIEWERS: &[(&str, &str, &str, &str)] = &[
 ];
 
 const AUTHORS: &[(&str, &str, &str)] = &[
+    ("openai-codex", "gpt-6.1-sol", "gpt"),
     ("openai-codex", "gpt-6.3-astra", "gpt"),
     ("modal", "DeepSeek-V4.1-Flash", "deepseek"),
 ];
@@ -256,7 +257,9 @@ pub(in crate::graph::readings) fn capture(
     let review = review_path(pair, w, dir)?;
     let target = &review.path;
     ensure!(
-        !target.join(CHECK).try_exists()? && !attempted(target)?,
+        !target.join(CHECK).try_exists()?
+            && !target.join(HANDOFF).try_exists()?
+            && !attempted(target)?,
         "already reviewed or attempted; no retries"
     );
     let (sha, d, records) = review.read(w)?;
@@ -320,6 +323,51 @@ enum Checked {
     Historical(BTreeSet<usize>),
 }
 
+// A transport rejection is not a negative finding. Only an empty, bound
+// provider rejection can be handed to a human without a new model attempt.
+pub(super) fn failure(
+    w: &Window,
+    root: &Path,
+    dir: &Path,
+    sha: &str,
+    d: &Draft,
+    records: &Entries,
+) -> Result<Option<Value>> {
+    if !dir.join(FAILED).try_exists()? {
+        return Ok(None);
+    }
+    ensure!(
+        !dir.join(ANSWER).try_exists()?,
+        "conflicting source attempts"
+    );
+    let Unique(start) = serde_json::from_slice(&fs::read(dir.join(START))?)?;
+    let Unique(receipt) = serde_json::from_slice(&fs::read(dir.join(FAILED))?)?;
+    let b = &start["binding"];
+    let req = prepare(
+        w,
+        root,
+        sha,
+        d,
+        records,
+        b["reviewer"].as_str().context("missing failed reviewer")?,
+        b.get("decoder").is_some(),
+        b["citations"].as_str(),
+    )?;
+    let m = &receipt["message"];
+    ensure!(
+        req.binding == *b
+            && start["started"].is_u64()
+            && receipt["start"] == start
+            && receipt["elapsed_ms"].is_u64()
+            && m["provider"] == b["provider"]
+            && m["model"] == b["model"]
+            && m["stopReason"] == "error"
+            && m["content"].as_array().is_some_and(Vec::is_empty)
+            && matches!(m["errorStatus"].as_u64(), Some(400..=599)),
+        "not a bound empty transport failure"
+    );
+    Ok(Some(receipt))
+}
 fn bound_response(
     w: &Window,
     root: &Path,

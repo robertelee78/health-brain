@@ -45,6 +45,7 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
         (" whereas ", " whereas "),
         (", and if ", ", and "),
         (", and when ", ", and "),
+        (", and, when ", ", and, "),
     ] {
         if let Some(i) = text[..predicate].rfind(cut) {
             left = left.max(i + connector.len());

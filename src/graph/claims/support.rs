@@ -643,6 +643,43 @@ impl Claim {
             } else {
                 continue;
             };
+            // Choosing a step is optional; its stated consequence need not be.
+            // Require the complete step in the benefit's subject and a checked
+            // companion that owns this exact auxiliary.
+            if prospective
+                && self.relation == Relation::ExpectedBenefit
+                && detail == Detail::Modality(Modality::Possible)
+                && span.end <= p.span.start && self.subject.iter().any(|step| {
+                local(step)
+                    && step.span.end <= p.span.start
+                    && covers(step, &p.unit, span)
+                    && group.values().any(|preparation| {
+                        preparation.relation == Relation::PreparationStep
+                            && preparation
+                                .predicate
+                                .iter()
+                                .any(|verb| covers(verb, &p.unit, span))
+                            && preparation
+                                .predicate
+                                .iter()
+                                .chain(&preparation.object)
+                                .all(|e| covers(step, &e.unit, e.span))
+                            && preparation.qualifiers.iter().any(|q| {
+                                q.detail == detail
+                                    && q.target == Target::Relation
+                                    && matches!(&q.evidence[..], [e] if local(e) && e.span == span)
+                            })
+                    })
+            }) {
+                ensure!(
+                    !self
+                        .qualifiers
+                        .iter()
+                        .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
+                    "step possibility cannot qualify its stated consequence"
+                );
+                continue;
+            }
             // In "a paste made of X is sometimes used for Y", the frequency
             // belongs to use, not composition. Require a second checked claim
             // covering the whole formulation and that exact use occurrence.

@@ -17,6 +17,14 @@ mod temporal;
 mod vocabulary;
 const DRAFT: &str = "source-draft.json";
 const CHECK: &str = "source-check.json";
+const HANDOFF: &str = "source-human-after-failure.json";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Handoff {
+    failed_sha256: String,
+    check: Check,
+}
 pub(in crate::graph) const METHOD: &str = "independent_source:5";
 
 pub(super) fn present(dir: &Path) -> Result<bool> {
@@ -24,6 +32,7 @@ pub(super) fn present(dir: &Path) -> Result<bool> {
         || dir.join(vocabulary::FILE).try_exists()?
         || dir.join(DRAFT).try_exists()?
         || dir.join(CHECK).try_exists()?
+        || dir.join(HANDOFF).try_exists()?
         || independent::attempted(dir)?
         || residual::attempted(dir)?)
 }
@@ -787,7 +796,10 @@ pub(super) fn plan(pair: &Pair, w: &Window, dir: &Path) -> Result<Value> {
             output["records"] = json!(previous.records);
             return Ok(output);
         }
-        let (sha, _, records) = review.read(w)?;
+        let (sha, d, records) = review.read(w)?;
+        if let Some(receipt) = independent::failure(w, root, dir, &sha, &d, &records)? {
+            output["failed_sha256"] = json!(digest(&serde_json::to_vec(&receipt)?));
+        }
         output["draft_sha256"] = json!(sha);
         output["records"] = json!(records);
     }
@@ -800,7 +812,21 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
     let (sha, d, records) = review.read(w)?;
     let p = review.plan;
     let dir = &review.path;
-    let (check, receipt) = if independent::attempted(dir)? {
+    let mut failure = None;
+    let (check, receipt) = if dir.join(HANDOFF).try_exists()? {
+        ensure!(!dir.join(CHECK).try_exists()?, "conflicting human checks");
+        let failed = independent::failure(w, root, dir, &sha, &d, &records)?
+            .context("handoff requires a failed attempt")?;
+        let Unique(value) = serde_json::from_slice(&fs::read(dir.join(HANDOFF))?)?;
+        let handoff: Handoff = serde_json::from_value(value)?;
+        ensure!(
+            handoff.failed_sha256 == digest(&serde_json::to_vec(&failed)?)
+                && !independent::model_identity(&handoff.check.reviewer),
+            "human review must bind the failed attempt"
+        );
+        failure = Some(failed);
+        (handoff.check, None)
+    } else if independent::attempted(dir)? {
         ensure!(
             !dir.join(CHECK).try_exists()?,
             "conflicting review routes; send dispute to owner"
@@ -873,6 +899,9 @@ pub(super) fn project(pair: &Pair, w: &Window, dir: &Path) -> Result<(Proof, Ent
     }
     if let Some(result) = p.residual {
         audit["extraction"] = result;
+    }
+    if let Some(failed) = failure {
+        audit["failed_model_attempt"] = failed;
     }
     if let Some(receipt) = receipt {
         audit["model_verification"] = receipt;
