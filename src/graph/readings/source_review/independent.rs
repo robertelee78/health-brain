@@ -27,6 +27,11 @@ const LEGACY: &str = "Cite the numeric indexes of the source spans actually chec
 const NAMED: &str = "For each finding, checked is an object with exactly the keys supplied in that item's spans. For each named citation return true only if you verified that specific occurrence in its assigned role and scope; otherwise return false and explain the issue. Do not generate citation numbers.";
 const CONTRACT: &str = "named-citations:1";
 const ROWS: &str = "named-rows:1";
+const TYPED: &str = "named-citations:2";
+const TYPED_ROWS: &str = "named-rows:2";
+const TYPED_ISSUES: &str = " Return omissions and substantive disagreements as typed issues. An omission has kind omission and detail; a disagreement has kind disagreement, the exact record or decision id, and detail. Name every disputed existing item, even if its finding is marked supported. Do not rewrite the draft.";
+const LEGACY_ISSUES: &str =
+    " Return all omissions and substantive disagreements in issues. Do not rewrite the draft.";
 
 // Wide indexes exceed provider schema property limits. Repeat a closed row
 // instead, retaining a separate assessment for every decision.
@@ -52,21 +57,42 @@ pub(super) fn model_identity(name: &str) -> bool {
     // Human routes must not launder an unregistered version, provider-qualified
     // name or effort suffix into a human attestation. This is deliberately
     // broader than the registry used to authorize actual model calls.
-    let prefixed = |prefix: &str| {
-        key.get(..prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-    };
-    REVIEWERS.iter().any(|(alias, ..)| prefixed(alias))
-        || registered()
-            .any(|(provider, model, family)| [provider, model, family].iter().any(|s| prefixed(s)))
-        || [
-            "openai", "claude", "deepseek", "gemini", "google", "mistral", "qwen",
-        ]
-        .iter()
-        .any(|prefix| prefixed(prefix))
-        || key
-            .strip_prefix('k')
-            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    key.contains('/')
+        || key.split(|c: char| !c.is_alphanumeric()).any(|segment| {
+            let prefixed = |prefix: &str| {
+                segment
+                    .get(..prefix.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+            };
+            REVIEWERS.iter().any(|(alias, ..)| prefixed(alias))
+                || registered().any(|(provider, model, family)| {
+                    [provider, model, family].iter().any(|s| prefixed(s))
+                })
+                || [
+                    "openai",
+                    "claude",
+                    "deepseek",
+                    "gemini",
+                    "google",
+                    "mistral",
+                    "qwen",
+                    "sonnet",
+                    "haiku",
+                    "grok",
+                    "xai",
+                    "llama",
+                    "moonshot",
+                    "anthropic",
+                    "openrouter",
+                    "bedrock",
+                    "copilot",
+                ]
+                .iter()
+                .any(|prefix| prefixed(prefix))
+                || segment
+                    .strip_prefix('k')
+                    .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        })
 }
 
 struct Request {
@@ -105,8 +131,13 @@ fn prepare(
     native: bool,
     contract: Option<&str>,
 ) -> Result<Request> {
+    ensure!(
+        matches!(contract, None | Some(CONTRACT | ROWS | TYPED | TYPED_ROWS)),
+        "unknown source review contract"
+    );
     let named = contract.is_some();
-    let rows = contract == Some(ROWS);
+    let rows = matches!(contract, Some(ROWS | TYPED_ROWS));
+    let typed = matches!(contract, Some(TYPED | TYPED_ROWS));
     ensure!(!rows || row_eligible(d, records), "invalid row review");
     let &(_, provider, model, lineage) = REVIEWERS
         .iter()
@@ -209,12 +240,20 @@ fn prepare(
     } else {
         object(Value::Object(properties))
     };
-    let schema =
-        object(json!({"issues":{"type":"array","items":{"type":"string"}},"findings":findings}))
-            .to_string();
+    let issues = if typed {
+        json!({"type":"array","items":{"anyOf":[
+            object(json!({"kind":{"type":"string","enum":["omission"]},"detail":{"type":"string"}})),
+            object(json!({"kind":{"type":"string","enum":["disagreement"]},
+                "id":{"type":"string","enum":citations.keys().collect::<Vec<_>>()},"detail":{"type":"string"}}))
+        ]}})
+    } else {
+        json!({"type":"array","items":{"type":"string"}})
+    };
+    let schema = object(json!({"issues":issues,"findings":findings})).to_string();
     let mut instructions = format!(
-        "{RULES} {} Return all omissions and substantive disagreements in issues. Do not rewrite the draft.",
-        if named { NAMED } else { LEGACY }
+        "{RULES} {}{}",
+        if named { NAMED } else { LEGACY },
+        if typed { TYPED_ISSUES } else { LEGACY_ISSUES }
     );
     if rows {
         instructions
@@ -249,7 +288,7 @@ fn prepare(
         binding["decoder"] = json!("anthropic-output-config:1");
     }
     if named {
-        binding["citations"] = json!(if rows { ROWS } else { CONTRACT });
+        binding["citations"] = json!(contract.unwrap());
     }
     Ok(Request {
         binding,
@@ -285,9 +324,9 @@ pub(in crate::graph::readings) fn capture(
         reviewer,
         reviewer == "opus",
         Some(if row_eligible(&d, &records) {
-            ROWS
+            TYPED_ROWS
         } else {
-            CONTRACT
+            TYPED
         }),
     )?;
     let dir = target;
@@ -317,9 +356,53 @@ pub(in crate::graph::readings) fn capture(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Response {
-    issues: Vec<String>,
+    issues: Vec<Issue>,
     findings: BTreeMap<String, Assessment>,
 }
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Issue {
+    Historical(String),
+    Typed(TypedIssue),
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum TypedIssue {
+    Omission { detail: String },
+    Disagreement { id: String, detail: String },
+}
+
+fn issue_ids(response: &Response, req: &Request) -> Result<(BTreeSet<String>, bool)> {
+    let typed = matches!(req.binding["citations"].as_str(), Some(TYPED | TYPED_ROWS));
+    let mut disagreements = BTreeSet::new();
+    let mut omission = false;
+    for issue in &response.issues {
+        let detail = match issue {
+            Issue::Historical(detail) => {
+                ensure!(!typed, "untyped source issue under typed contract");
+                detail
+            }
+            Issue::Typed(TypedIssue::Omission { detail }) => {
+                ensure!(typed, "typed source issue under historical contract");
+                omission = true;
+                detail
+            }
+            Issue::Typed(TypedIssue::Disagreement { id, detail }) => {
+                ensure!(typed, "typed source issue under historical contract");
+                ensure!(
+                    req.citations.contains_key(id),
+                    "unknown disputed source item"
+                );
+                disagreements.insert(id.clone());
+                detail
+            }
+        };
+        ensure!(!detail.trim().is_empty(), "empty source issue");
+    }
+    Ok((disagreements, omission))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Assessment {
@@ -418,7 +501,7 @@ fn bound_response(
         "stale or mismatched independent source check"
     );
     let mut result = transport::result(msg)?;
-    if b["citations"] == ROWS {
+    if matches!(b["citations"].as_str(), Some(ROWS | TYPED_ROWS)) {
         normalize_rows(&mut result, &req.citations)?;
     }
     Ok((req, receipt, result))
@@ -478,6 +561,7 @@ pub(super) struct Disputed {
     pub receipt: Value,
     pub reviewer: String,
     pub negative_ids: BTreeSet<String>,
+    pub decision_correction: bool,
     pub pure_omission: bool,
 }
 
@@ -492,21 +576,23 @@ pub(super) fn disputed(
     let (req, receipt, mut result) = bound_response(w, root, dir, sha, d, records)?;
     // Older negative receipts could omit findings entirely. Preserve their
     // dispute route, never interpret the missing findings as approval.
-    if result.get("findings").is_none()
+    let typed = matches!(req.binding["citations"].as_str(), Some(TYPED | TYPED_ROWS));
+    if !typed
+        && result.get("findings").is_none()
         && result["issues"].as_array().is_some_and(|v| !v.is_empty())
     {
         result["findings"] = json!({});
     }
     let mut response: Response = serde_json::from_value(result)?;
-    ensure!(
-        response.issues.iter().all(|issue| !issue.trim().is_empty()),
-        "empty source issue"
-    );
-    let mut negative_ids = BTreeSet::new();
+    let (mut negative_ids, omission) = issue_ids(&response, &req)?;
+    let mut missing = false;
     for (id, evidence) in &req.citations {
         let Some(a) = response.findings.remove(id) else {
-            ensure!(!response.issues.is_empty(), "missing finding {id}");
-            negative_ids.insert(id.clone());
+            ensure!(
+                !typed && !response.issues.is_empty(),
+                "missing finding {id}"
+            );
+            missing = true;
             continue;
         };
         let checked = match (&a.checked, req.roles.get(id)) {
@@ -545,7 +631,11 @@ pub(super) fn disputed(
             req.binding["provider"].as_str().unwrap(),
             req.binding["model"].as_str().unwrap()
         ),
-        pure_omission: negative_ids.is_empty(),
+        pure_omission: typed && omission && negative_ids.is_empty() && !missing,
+        decision_correction: !missing
+            && (typed || response.issues.is_empty())
+            && !negative_ids.is_empty()
+            && negative_ids.iter().all(|id| id.starts_with("decision:")),
         negative_ids,
     }))
 }
@@ -561,6 +651,7 @@ pub(super) fn replay(
     let (req, receipt, result) = bound_response(w, root, dir, sha, d, records)?;
     let b = &receipt["start"]["binding"];
     let mut response: Response = serde_json::from_value(result)?;
+    issue_ids(&response, &req)?;
     ensure!(
         response.issues.is_empty(),
         "source dispute or omission; owner review required"

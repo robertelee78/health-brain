@@ -227,20 +227,14 @@ impl Claim {
             let projected = group
                 .iter()
                 .filter(|(_, claim)| {
-                    claim
-                        .subject
-                        .iter()
-                        .chain(&claim.object)
-                        .chain(&claim.predicate)
-                        .chain(claim.qualifiers.iter().flat_map(|q| &q.evidence))
-                        .all(|e| {
-                            e.unit != unit.id
-                                || unit.pieces[view.first..=view.last].iter().any(|piece| {
-                                    piece.span.scan == e.span.scan
-                                        && piece.span.start <= e.span.start
-                                        && e.span.end <= piece.span.end
-                                })
-                        })
+                    claim.predicate.iter().all(|e| {
+                        e.unit == unit.id
+                            && unit.pieces[view.first..=view.last].iter().any(|piece| {
+                                piece.span.scan == e.span.scan
+                                    && piece.span.start <= e.span.start
+                                    && e.span.end <= piece.span.end
+                            })
+                    })
                 })
                 .map(|(id, claim)| Ok((id.clone(), view.project(claim, &unit)?)))
                 .collect::<Result<BTreeMap<_, _>>>()?;
@@ -399,6 +393,13 @@ impl Claim {
                             ) || words.ends_with(&["to", "quiet"])
                                 || words.ends_with(&["to", "loosen"])
                                 || words.ends_with(&["for", "the", "relief", "of"])))
+                        || (prospective
+                            && words.contains(&"in")
+                            && words.iter().any(|w| matches!(*w, "employed" | "valuable")))
+                        || (prospective
+                            && self.relation == Relation::RelievesSymptom
+                            && words.as_slice() == ["relieving"]
+                            && lower.trim_start().starts_with("in relieving "))
                         || words.iter().any(|w| matches!(
                             *w,
                             "treats"
@@ -422,24 +423,47 @@ impl Claim {
             );
             let passive = words.ends_with(&["by"])
                 && words.iter().any(|w| matches!(*w, "treated" | "relieved"));
-            let (first, second) = if passive {
-                (&self.object, &self.subject)
-            } else {
-                (&self.subject, &self.object)
-            };
-            ensure!(
-                first
-                    .iter()
-                    .all(|e| (local(e) && e.span.end <= p.span.start)
-                        || inherited.is_some_and(|q| q
-                            .evidence
-                            .iter()
-                            .any(|x| covers(x, &e.unit, e.span))))
-                    && second
+            let introductory = prospective
+                && self.relation == Relation::RelievesSymptom
+                && words.as_slice() == ["relieving"]
+                && lower.trim_start().starts_with("in relieving ");
+            if introductory {
+                let comma = lower.find(',').context("missing purpose clause boundary")?;
+                let boundary = sentence.start + lower[..comma].chars().count();
+                ensure!(
+                    self.object
                         .iter()
-                        .all(|e| local(e) && e.span.start >= p.span.end),
-                "reversed or ambiguous care roles"
-            );
+                        .all(|e| local(e) && e.span.start >= p.span.end && e.span.end <= boundary)
+                        && self
+                            .subject
+                            .iter()
+                            .all(|e| local(e) && e.span.start > boundary
+                                || inherited.is_some_and(|q| q
+                                    .evidence
+                                    .iter()
+                                    .any(|x| covers(x, &e.unit, e.span)))),
+                    "reversed or ambiguous introductory care roles"
+                );
+            } else {
+                let (first, second) = if passive {
+                    (&self.object, &self.subject)
+                } else {
+                    (&self.subject, &self.object)
+                };
+                ensure!(
+                    first
+                        .iter()
+                        .all(|e| (local(e) && e.span.end <= p.span.start)
+                            || inherited.is_some_and(|q| q
+                                .evidence
+                                .iter()
+                                .any(|x| covers(x, &e.unit, e.span))))
+                        && second
+                            .iter()
+                            .all(|e| local(e) && e.span.start >= p.span.end),
+                    "reversed or ambiguous care roles"
+                );
+            }
         }
         if words.windows(2).any(|w| {
             matches!(
@@ -666,13 +690,19 @@ impl Claim {
             // Choosing a step is optional; its stated consequence need not be.
             // Require the complete step in the benefit's subject and a checked
             // companion that owns this exact auxiliary.
+            let step = self.subject.iter().find(|step| {
+                local(step) && step.span.end <= p.span.start && covers(step, &p.unit, span)
+            });
+            let relative_step = matches!(detail, Detail::Modality(_))
+                && span.end <= p.span.start
+                && lower[byte..].find(", which").is_some_and(|offset| {
+                    lower[..byte + offset].chars().count() < p.span.start - sentence.start
+                });
             if prospective
                 && self.relation == Relation::ExpectedBenefit
                 && matches!(detail, Detail::Modality(_))
                 && span.end <= p.span.start
-                && let Some(step) = self.subject.iter().find(|step| {
-                    local(step) && step.span.end <= p.span.start && covers(step, &p.unit, span)
-                })
+                && (step.is_some() || relative_step)
             {
                 ensure!(
                     !self
@@ -681,6 +711,7 @@ impl Claim {
                         .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
                     "step modality cannot qualify its stated consequence"
                 );
+                let step = step.context("benefit requires the complete governing step")?;
                 ensure!(
                     group.values().any(|preparation| {
                         preparation.relation == Relation::PreparationStep
@@ -706,10 +737,29 @@ impl Claim {
             // In "a paste made of X is sometimes used for Y", the frequency
             // belongs to use, not composition. Require a second checked claim
             // covering the whole formulation and that exact use occurrence.
+            let use_predicate = lower[byte..]
+                .split(|c: char| !c.is_alphabetic())
+                .find(|word| {
+                    matches!(
+                        *word,
+                        "used"
+                            | "employed"
+                            | "given"
+                            | "applied"
+                            | "made"
+                            | "prepared"
+                            | "mixed"
+                            | "boiled"
+                    )
+                });
             if prospective
                 && matches!(self.relation, Relation::Ingredient | Relation::Formulation)
-                && matches!(detail, Detail::Frequency(_))
-                && p.span.end <= span.start
+                && matches!(detail, Detail::Frequency(_) | Detail::Modality(_))
+                && !covers(p, &p.unit, span)
+                && (matches!(
+                    use_predicate,
+                    Some("used" | "employed" | "given" | "applied")
+                ) || p.span.end <= span.start && matches!(detail, Detail::Frequency(_)))
             {
                 ensure!(
                     !self
@@ -733,14 +783,19 @@ impl Claim {
                             && covers(verb, &p.unit, span)
                             && usage.subject.iter().any(|form| {
                                 local(form)
-                                    && form.span.end <= verb.span.start
-                                    && covers(form, &p.unit, p.span)
-                                    && self.object.iter().all(|e| covers(form, &e.unit, e.span))
                                     && self
                                         .subject
                                         .iter()
-                                        .filter(|e| local(e))
-                                        .any(|e| covers(form, &e.unit, e.span))
+                                        .chain(
+                                            self.object
+                                                .iter()
+                                                .filter(|_| self.relation == Relation::Formulation),
+                                        )
+                                        .any(|e| {
+                                            local(e)
+                                                && (covers(form, &e.unit, e.span)
+                                                    || covers(e, &form.unit, form.span))
+                                        })
                             })
                             && usage.qualifiers.iter().any(|q| {
                                 q.detail == detail
@@ -816,9 +871,14 @@ impl Claim {
                 }
             }
             if detail != Detail::Exception
-                && boundaries
-                    .iter()
-                    .any(|&cut| (span.start < cut) != (p.span.start < cut))
+                && boundaries.iter().any(|&cut| {
+                    (span.start < cut) != (p.span.start < cut)
+                        && !(covers(p, &p.unit, span)
+                            && self
+                                .object
+                                .iter()
+                                .all(|e| local(e) && (e.span.start < cut) == (span.start < cut)))
+                })
             {
                 continue;
             }

@@ -51,14 +51,14 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
     // A coordinated introductory condition belongs to the new assertion.
     // Parse the connector, then reuse the marker grammar (including "only"
     // and multiword markers), rather than listing individual conjunctions.
-    for (cut, _) in text.match_indices(',') {
-        let after_comma = text[cut + 1..].trim_start();
-        let Some(after_and) = after_comma.strip_prefix("and") else {
-            continue;
-        };
-        if !after_and.starts_with(|c: char| c.is_whitespace() || c == ',') {
+    for (and, _) in text.match_indices("and") {
+        let after_and = &text[and + "and".len()..];
+        if text[..and].ends_with(char::is_alphabetic) || after_and.starts_with(char::is_alphabetic)
+        {
             continue;
         }
+        let before_and = text[..and].trim_end();
+        let cut = before_and.strip_suffix(',').unwrap_or(before_and).len();
         let after_and = after_and.trim_start();
         let clause = after_and
             .strip_prefix(',')
@@ -135,6 +135,17 @@ fn local(claim: &Claim, sentence: Slice, text: &str) -> Result<()> {
 mod coordinated_tests {
     use super::*;
 
+    const JOINS: [&str; 8] = [
+        ", and ",
+        ", and, ",
+        ",and ",
+        ",and, ",
+        ", and , ",
+        ",\tand,\t",
+        " and ",
+        " and, ",
+    ];
+
     fn fixture(text: &str) -> Result<Source> {
         let db = rusqlite::Connection::open_in_memory()?;
         db.execute_batch("CREATE TABLE page(scan,body); CREATE TABLE evidence(kind,key,record);")?;
@@ -173,14 +184,7 @@ mod coordinated_tests {
             "in the event of fraying",
             "should fraying occur",
         ] {
-            for join in [
-                ", and ",
-                ", and, ",
-                ",and ",
-                ",and, ",
-                ", and , ",
-                ",\tand,\t",
-            ] {
+            for join in JOINS {
                 let text = format!(
                     "The edges should be kept true{join}{condition}, the threads should be removed"
                 );
@@ -237,29 +241,31 @@ mod coordinated_tests {
             "if frayed,",
             "if wet when frayed, the threads should be removed",
         ] {
-            let text = format!("The edges should be kept true, and, {tail}");
-            let source = fixture(&text)?;
-            let unit = source.unit("u")?;
-            let cite = |phrase: &str| {
-                let start = text.find(phrase).unwrap();
-                source.anchor(&unit, start..start + phrase.len())
-            };
-            let claim = Claim {
-                relation: Relation::PreparationStep,
-                subject: cite("The edges")?,
-                predicate: cite("should be kept")?,
-                object: cite("true")?,
-                qualifiers: vec![],
-            };
-            let sentence = Slice {
-                scan: 1,
-                start: 0,
-                end: text.chars().count(),
-            };
-            assert!(
-                local(&claim, sentence, &text.to_ascii_lowercase()).is_err(),
-                "{text}"
-            );
+            for join in JOINS {
+                let text = format!("The edges should be kept true{join}{tail}");
+                let source = fixture(&text)?;
+                let unit = source.unit("u")?;
+                let cite = |phrase: &str| {
+                    let start = text.find(phrase).unwrap();
+                    source.anchor(&unit, start..start + phrase.len())
+                };
+                let claim = Claim {
+                    relation: Relation::PreparationStep,
+                    subject: cite("The edges")?,
+                    predicate: cite("should be kept")?,
+                    object: cite("true")?,
+                    qualifiers: vec![],
+                };
+                let sentence = Slice {
+                    scan: 1,
+                    start: 0,
+                    end: text.chars().count(),
+                };
+                assert!(
+                    local(&claim, sentence, &text.to_ascii_lowercase()).is_err(),
+                    "{text}"
+                );
+            }
         }
         Ok(())
     }
@@ -427,6 +433,24 @@ fn continues_line(text: &str, role: &str, in_recipe: &mut bool) -> Result<bool> 
         || !line.ends_with(['.', '!', '?', ';']))
 }
 
+// Emphasis around a typed botanical heading is not a recipe-list marker.
+fn plant_prose<'a>(unit: &Unit, text: &'a str) -> Option<&'a str> {
+    let [chapter, plate, plant] = unit.path.as_slice() else {
+        return None;
+    };
+    if chapter != "Medicinal Plants"
+        || !plate
+            .strip_prefix("Plate ")
+            .is_some_and(|n| n.parse::<usize>().is_ok())
+    {
+        return None;
+    }
+    text.trim_start()
+        .strip_prefix('*')?
+        .strip_prefix(plant.as_str())?
+        .strip_prefix(".*—")
+}
+
 fn same_article(a: &Unit, b: &Unit) -> bool {
     a.path.iter().take(2).eq(b.path.iter().take(2))
 }
@@ -487,6 +511,11 @@ pub(super) fn check(
             .context("missing sentence")?
             .0;
         let prefix = &view.text[..end];
+        let prefix = if view.reviewed_text && index == 0 {
+            plant_prose(unit, prefix).unwrap_or(prefix)
+        } else {
+            prefix
+        };
         // A completed prose instruction can end its own condition. Do not
         // combine a heading or earlier sentence's list markers with it.
         // Keep enumerations and recipe introductions together.
@@ -512,31 +541,20 @@ pub(super) fn check(
         }
     }
     for previous in unit.pieces[..index].iter().rev() {
-        if !continues(
-            &source.quote(previous.span)?,
-            &unit.role,
-            &mut in_recipe,
-            view.reviewed_text,
-        )? {
+        let quoted = source.quote(previous.span)?;
+        let prose = if view.reviewed_text && previous.span == first {
+            plant_prose(unit, &quoted).unwrap_or(&quoted)
+        } else {
+            &quoted
+        };
+        if !continues(prose, &unit.role, &mut in_recipe, view.reviewed_text)? {
             return Ok(());
         }
     }
     // The plate is the reader's context, not the remedy. A printed plant
     // heading corroborated by the reviewed path starts a new subject. An
     // unmarked continuation under the same plate still needs its predecessor.
-    if view.reviewed_text
-        && let [chapter, plate, plant] = unit.path.as_slice()
-        && chapter == "Medicinal Plants"
-        && plate
-            .strip_prefix("Plate ")
-            .is_some_and(|n| n.parse::<usize>().is_ok())
-        && source
-            .quote(first)?
-            .trim_start()
-            .strip_prefix('*')
-            .and_then(|s| s.strip_prefix(plant.as_str()))
-            .is_some_and(|tail| tail.starts_with(".*—"))
-    {
+    if view.reviewed_text && plant_prose(unit, &source.quote(first)?).is_some() {
         return Ok(());
     }
     // Use the same contiguous two-level article boundary as the reader. Only

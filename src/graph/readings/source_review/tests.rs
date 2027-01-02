@@ -47,6 +47,17 @@ fn independent_human_can_close_only_a_bound_empty_provider_failure() -> Result<(
         "  ZAI / GLM-7 : high  ",
         "modal/DeepSeek-V9",
         "kimi-code-global/k9.1-pro:high",
+        "openrouter/anthropic/claude-sonnet-5",
+        "github-copilot/gpt-5",
+        "bedrock/anthropic.claude-opus",
+        "sonnet-5",
+        "haiku-5",
+        "grok-4",
+        "xai-grok",
+        "llama-4",
+        "moonshot-k3",
+        "reader/generic-provider",
+        "reviewer.gpt-5",
     ] {
         handoff["check"]["reviewer"] = json!(identity);
         write(root, HANDOFF, &handoff)?;
@@ -274,11 +285,13 @@ fn disputed_omission_requires_changed_records_and_an_independent_new_family() ->
     let author = "openai-codex/gpt-6.3-astra";
     let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],"claims":[],"patterns":[],"decisions":{"piece:0":{"disposition":"no_relevant_assertion","evidence":p["pieces"],"rationale":"mistakenly treated as a heading"}}});
     write(root, DRAFT, &proposal)?;
-    capture(&pair, &w, root, "opus", |provider, model, _, _| {
+    capture(&pair, &w, root, "opus", |provider, model, prompt, _| {
         transport::synthetic(
             provider,
             model,
-            &json!({"issues":["Missing symptom relationship"],"findings":{}}).to_string(),
+            &json!({"issues":[{"kind":"omission","detail":"Missing symptom relationship"}],
+                "findings":approved_source_findings(prompt)?})
+            .to_string(),
         )
     })?;
     assert!(project(&pair, &w, root).is_err());
@@ -293,6 +306,17 @@ fn disputed_omission_requires_changed_records_and_an_independent_new_family() ->
         "  ZAI / GLM-7 : high  ",
         "modal/DeepSeek-V9",
         "kimi-code-global/k9.1-pro:high",
+        "openrouter/anthropic/claude-sonnet-5",
+        "github-copilot/gpt-5",
+        "bedrock/anthropic.claude-opus",
+        "sonnet-5",
+        "haiku-5",
+        "grok-4",
+        "xai-grok",
+        "llama-4",
+        "moonshot-k3",
+        "reader/generic-provider",
+        "reviewer.gpt-5",
     ] {
         let mut model_owner = owner.clone();
         model_owner["owner"] = json!(identity);
@@ -766,21 +790,36 @@ fn historical_missing_findings_are_disputable_but_never_additively_approved() ->
             "contributors":["openai-codex/gpt-6.3-astra"],"claims":[claim],"patterns":[],
             "decisions":{"piece:0":{"disposition":{"include":[id]},"evidence":p["pieces"],"rationale":"sign"}}}),
         )?;
-        capture(&pair, &w, root, "opus", |provider, model, _, _| {
-            let response = if omit_findings {
-                json!({"issues":["Missing restriction"]})
-            } else {
-                json!({"issues":["Missing restriction"],"findings":{}})
-            };
-            transport::synthetic(provider, model, &response.to_string())
-        })?;
+        let mut historical_request = (String::new(), String::new());
+        capture(
+            &pair,
+            &w,
+            root,
+            "opus",
+            |provider, model, prompt, schema| {
+                historical_request = (prompt.to_owned(), schema.to_owned());
+                transport::synthetic(
+                    provider,
+                    model,
+                    &json!({"issues":[],"findings":
+                approved_source_findings(prompt)?})
+                    .to_string(),
+                )
+            },
+        )?;
+        let response = if omit_findings {
+            json!({"issues":["Missing restriction"]})
+        } else {
+            json!({"issues":["Missing restriction"],"findings":{}})
+        };
+        historical_named_receipt(
+            root,
+            &historical_request.0,
+            &historical_request.1,
+            &response,
+        )?;
         let disputed = plan(&pair, &w, root)?;
-        assert!(
-            disputed["negative_ids"]
-                .as_array()
-                .unwrap()
-                .contains(&json!(id))
-        );
+        assert_eq!(disputed["negative_ids"], json!([]));
         assert_eq!(disputed["pure_omission"], false);
         assert!(project(&pair, &w, root).is_err());
     }
@@ -825,7 +864,8 @@ fn historical_numeric_receipt_replays_its_exact_original_request() -> Result<()>
     let instructions = prompt["instructions"].as_str().unwrap().replace(
         "For each finding, checked is an object with exactly the keys supplied in that item's spans. For each named citation return true only if you verified that specific occurrence in its assigned role and scope; otherwise return false and explain the issue. Do not generate citation numbers.",
         "Cite the numeric indexes of the source spans actually checked for that item (zero based, all roles required).");
-    prompt["instructions"] = json!(instructions);
+    prompt["instructions"] = json!(historical_instructions(&instructions));
+    contract["properties"]["issues"] = json!({"type":"array","items":{"type":"string"}});
     for (key, spans) in prompt["spans"].as_object_mut().unwrap() {
         let ordered: Vec<Value> = spans.as_object().unwrap().values().cloned().collect();
         let indexes: Vec<usize> = (0..ordered.len()).collect();
@@ -894,13 +934,14 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
     let units = s.units()?;
     let w = Window::new(&s, &units, 0)?;
     let pair = Pair::new(&w, None)?;
-    // Both correction levels must remove a rejected ID, even when another
-    // record changes. Pure omissions alone may preserve all previous IDs.
+    // Neither correction level may retain a rejected record through an
+    // unrelated change. Typed omissions and corrected decisions preserve
+    // approved records.
     for second_level in [false, true] {
         for rejection in [
             "unsupported",
             "false_citation",
-            "missing_findings",
+            "disagreement",
             "decision",
             "pure_omission",
         ] {
@@ -923,7 +964,6 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                         "false_citation" => {
                             findings[&ids[0]]["checked"]["/object/0"] = json!(false)
                         }
-                        "missing_findings" => findings = json!({}),
                         "decision" => findings["decision:piece:0"]["supported"] = json!(false),
                         _ => (),
                     }
@@ -931,7 +971,10 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                 transport::synthetic(
                     provider,
                     model,
-                    &json!({"issues":["Omitted source assertion"],"findings":findings}).to_string(),
+                    &json!({"issues":if rejection == "disagreement" && !second_level {
+                        json!([{"kind":"disagreement","id":ids[0],"detail":"Misstates a source restriction"}])
+                    } else {json!([{"kind":"omission","detail":"Omitted source assertion"}])},
+                    "findings":findings}).to_string(),
                 )
             })?;
             let first = root.join("correction");
@@ -965,14 +1008,16 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                             "false_citation" => {
                                 findings[&ids[0]]["checked"]["/object/0"] = json!(false)
                             }
-                            "missing_findings" => findings = json!({}),
                             "decision" => findings["decision:piece:0"]["supported"] = json!(false),
                             _ => (),
                         }
                         transport::synthetic(
                             provider,
                             model,
-                            &json!({"issues":["Another omission"],"findings":findings}).to_string(),
+                            &json!({"issues":if rejection == "disagreement" {
+                                json!([{"kind":"disagreement","id":ids[0],"detail":"Misstates a restriction"}])
+                            } else {json!([{"kind":"omission","detail":"Another omission"}])},
+                            "findings":findings}).to_string(),
                         )
                     })?;
                     path = path.join("correction");
@@ -991,7 +1036,7 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                         json!({"include":[ids[0],ids[2]]})
                     };
                 write(&path, DRAFT, &proposal)?;
-                if rejection != "pure_omission" {
+                if rejection != "pure_omission" && rejection != "decision" {
                     assert!(plan(&pair, &w, root).is_err());
                     assert!(
                         capture(
@@ -1003,19 +1048,11 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                         )
                         .is_err()
                     );
-                    proposal["claims"] = if rejection == "missing_findings" {
-                        json!([claims[2]])
-                    } else {
-                        json!([claims[1], claims[2]])
-                    };
+                    proposal["claims"] = json!([claims[1], claims[2]]);
                     proposal["decisions"]["piece:0"]["disposition"] =
-                        if rejection == "missing_findings" {
-                            json!({"include":[ids[2]]})
-                        } else {
-                            json!({"include":[ids[1],ids[2]]})
-                        };
+                        json!({"include":[ids[1],ids[2]]});
                     write(&path, DRAFT, &proposal)?;
-                } else if second_level {
+                } else if second_level && rejection == "pure_omission" {
                     let mut removed = proposal.clone();
                     removed["claims"] = json!([claims[1], claims[2]]);
                     removed["decisions"]["piece:0"]["disposition"] =
@@ -1039,9 +1076,405 @@ fn corrections_cannot_retry_rejected_records_by_changing_unrelated_ids() -> Resu
                     },
                 )?;
                 let (_, admitted) = project(&pair, &w, root)?;
-                assert_eq!(admitted.contains_key(&ids[0]), rejection == "pure_omission");
+                assert_eq!(
+                    admitted.contains_key(&ids[0]),
+                    rejection == "pure_omission" || rejection == "decision"
+                );
             }
         }
+    }
+    Ok(())
+}
+
+fn historical_instructions(instructions: &str) -> String {
+    instructions.replace(
+        " Return omissions and substantive disagreements as typed issues. An omission has kind omission and detail; a disagreement has kind disagreement, the exact record or decision id, and detail. Name every disputed existing item, even if its finding is marked supported. Do not rewrite the draft.",
+        " Return all omissions and substantive disagreements in issues. Do not rewrite the draft.")
+}
+
+// Rebind synthetic historical receipts to the old request bytes, not today's
+// response schema. Real retained receipts are never rewritten.
+fn historical_named_receipt(
+    root: &Path,
+    prompt: &str,
+    schema: &str,
+    response: &Value,
+) -> Result<()> {
+    let mut prompt: Value = serde_json::from_str(prompt)?;
+    prompt["instructions"] = json!(historical_instructions(
+        prompt["instructions"].as_str().unwrap()
+    ));
+    let mut schema: Value = serde_json::from_str(schema)?;
+    schema["properties"]["issues"] = json!({"type":"array","items":{"type":"string"}});
+    let mut start: Value = serde_json::from_slice(&fs::read(root.join("source-model.started"))?)?;
+    start["binding"]["citations"] = json!("named-citations:1");
+    start["binding"]["request"] = json!(digest(&serde_json::to_vec(&(
+        prompt.to_string(),
+        schema.to_string(),
+        transport::review_policy()
+    ))?));
+    let mut receipt: Value = serde_json::from_slice(&fs::read(root.join("source-model.json"))?)?;
+    receipt["start"] = start.clone();
+    receipt["message"]["content"][0]["text"] = json!(response.to_string());
+    write(root, "source-model.started", &start)?;
+    write(root, "source-model.json", &receipt)
+}
+
+fn begin_correction(pair: &Pair, w: &Window, root: &Path, path: &Path) -> Result<Value> {
+    let disputed = plan(pair, w, root)?;
+    fs::create_dir(path)?;
+    write(
+        path,
+        "resolution.json",
+        &json!({"owner":"editor",
+        "decision":"correct the bound source dispute","rationale":"source fidelity",
+        "evidence":disputed["pieces"],"draft_sha256":disputed["draft_sha256"],
+        "receipt_sha256":disputed["disputed_receipt_sha256"]}),
+    )?;
+    Ok(plan(pair, w, root)?["binding"].clone())
+}
+
+fn synthetic_source_review(
+    pair: &Pair,
+    w: &Window,
+    root: &Path,
+    alias: &str,
+    issues: Value,
+    rejected: Option<&str>,
+) -> Result<()> {
+    capture(pair, w, root, alias, |provider, model, prompt, _| {
+        let mut findings = approved_source_findings(prompt)?;
+        if let Some(id) = rejected {
+            findings[id]["supported"] = json!(false);
+        }
+        transport::synthetic(
+            provider,
+            model,
+            &json!({"issues":issues,"findings":findings}).to_string(),
+        )
+    })
+}
+
+#[test]
+fn rejected_root_record_cannot_return_in_a_second_level_omission_supplement() -> Result<()> {
+    use crate::graph::claims::Relation;
+    let s = fixture()?;
+    let text = "X is a symptom of Y. Z is a symptom of Y. W is a symptom of Y.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.chars().count()],
+    )?;
+    let unit = s.unit("u")?;
+    let claims: Vec<_> = ["X", "Z", "W"]
+        .iter()
+        .map(|name| {
+            let start = text.find(*name).unwrap();
+            Ok(Claim {
+                subject: s.anchor(&unit, start + 18..start + 19)?,
+                predicate: s.anchor(&unit, start + 2..start + 17)?,
+                object: s.anchor(&unit, start..start + 1)?,
+                relation: Relation::Sign,
+                qualifiers: vec![],
+            })
+        })
+        .collect::<Result<_>>()?;
+    let ids: Vec<_> = claims
+        .iter()
+        .map(|c| c.validate(&s))
+        .collect::<Result<_>>()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let author = "openai-codex/gpt-6.1-sol";
+    let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],
+        "claims":[claims[0],claims[1]],"patterns":[],"decisions":{"piece:0":{
+            "disposition":{"include":[ids[0],ids[1]]},"evidence":p["pieces"],"rationale":"source signs"}}});
+    write(root, DRAFT, &proposal)?;
+    synthetic_source_review(&pair, &w, root, "opus", json!([]), Some(&ids[0]))?;
+    let root_receipt: Value = serde_json::from_slice(&fs::read(root.join("source-model.json"))?)?;
+    let first = root.join("correction");
+    proposal["binding"] = begin_correction(&pair, &w, root, &first)?;
+    proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+    proposal["claims"] = json!([claims[1]]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":[ids[1]]});
+    write(&first, DRAFT, &proposal)?;
+    synthetic_source_review(
+        &pair,
+        &w,
+        root,
+        "glm",
+        json!([{"kind":"omission","detail":"Missing W"}]),
+        None,
+    )?;
+    assert_eq!(plan(&pair, &w, root)?["pure_omission"], true);
+    let second = first.join("correction");
+    proposal["binding"] = begin_correction(&pair, &w, root, &second)?;
+    proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6", "zai/glm-5.4"]);
+    proposal["claims"] = json!([claims[0], claims[1], claims[2]]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":ids});
+    write(&second, DRAFT, &proposal)?;
+    assert!(plan(&pair, &w, root).is_err());
+    assert!(capture(&pair, &w, root, "kimi", |_, _, _, _| panic!("resurrection")).is_err());
+    assert!(!independent::attempted(&second)?);
+    proposal["claims"] = json!([claims[1], claims[2]]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":[ids[1],ids[2]]});
+    write(&second, DRAFT, &proposal)?;
+    synthetic_source_review(&pair, &w, root, "kimi", json!([]), None)?;
+    let (proof, records) = project(&pair, &w, root)?;
+    assert!(!records.contains_key(&ids[0]));
+    assert_eq!(
+        proof.audit["correction_of"]["correction_of"]["verification"],
+        root_receipt
+    );
+    Ok(())
+}
+
+#[test]
+fn legacy_untyped_disagreement_cannot_authorize_an_additive_correction() -> Result<()> {
+    use crate::graph::claims::Relation;
+    let s = fixture()?;
+    let text = "X is a symptom of Y. Z is a symptom of Y.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?)",
+        [text.len()],
+    )?;
+    let unit = s.unit("u")?;
+    let claims: Vec<_> = ["X", "Z"]
+        .iter()
+        .map(|name| {
+            let start = text.find(*name).unwrap();
+            Ok(Claim {
+                subject: s.anchor(&unit, start + 18..start + 19)?,
+                predicate: s.anchor(&unit, start + 2..start + 17)?,
+                object: s.anchor(&unit, start..start + 1)?,
+                relation: Relation::Sign,
+                qualifiers: vec![],
+            })
+        })
+        .collect::<Result<_>>()?;
+    let ids: Vec<_> = claims
+        .iter()
+        .map(|c| c.validate(&s))
+        .collect::<Result<_>>()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let p = plan(&pair, &w, root)?;
+    let author = "openai-codex/gpt-6.1-sol";
+    let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],
+        "claims":[claims[0]],"patterns":[],"decisions":{"piece:0":{
+            "disposition":{"include":[ids[0]]},"evidence":p["pieces"],"rationale":"source"}}});
+    write(root, DRAFT, &proposal)?;
+    let mut request = (String::new(), String::new());
+    let mut response = json!({});
+    capture(
+        &pair,
+        &w,
+        root,
+        "opus",
+        |provider, model, prompt, schema| {
+            request = (prompt.to_owned(), schema.to_owned());
+            response = json!({"issues":[],"findings":approved_source_findings(prompt)?});
+            transport::synthetic(provider, model, &response.to_string())
+        },
+    )?;
+    historical_named_receipt(root, &request.0, &request.1, &response)?;
+    assert!(project(&pair, &w, root)?.1.contains_key(&ids[0]));
+    response["issues"] = json!(["The first claim misstates a restriction"]);
+    historical_named_receipt(root, &request.0, &request.1, &response)?;
+    let disputed = plan(&pair, &w, root)?;
+    assert_eq!(disputed["pure_omission"], false);
+    assert_eq!(disputed["negative_ids"], json!([]));
+    let path = root.join("correction");
+    proposal["binding"] = begin_correction(&pair, &w, root, &path)?;
+    proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+    proposal["claims"] = json!([claims[0], claims[1]]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":ids});
+    write(&path, DRAFT, &proposal)?;
+    assert!(plan(&pair, &w, root).is_err());
+    assert!(
+        capture(&pair, &w, root, "glm", |_, _, _, _| panic!(
+            "untyped issue retry"
+        ))
+        .is_err()
+    );
+    proposal["claims"] = json!([claims[1]]);
+    proposal["decisions"]["piece:0"]["disposition"] = json!({"include":[ids[1]]});
+    write(&path, DRAFT, &proposal)?;
+    synthetic_source_review(&pair, &w, root, "glm", json!([]), None)?;
+    let (_, admitted) = project(&pair, &w, root)?;
+    assert!(!admitted.contains_key(&ids[0]));
+    assert!(admitted.contains_key(&ids[1]));
+    Ok(())
+}
+
+#[test]
+fn rejected_decisions_need_visible_changes_not_unrelated_records_or_rationales() -> Result<()> {
+    use crate::graph::claims::Relation;
+    let s = fixture()?;
+    let text = "Unclear. X is a symptom of Y. Z is a symptom of Y.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    let second = text.find('Z').unwrap();
+    let pieces = json!([
+        {"passage":"p","segment":1,"span":{"scan":1,"start":0,"end":8}},
+        {"passage":"p","segment":2,"span":{"scan":1,"start":9,"end":second-1}},
+        {"passage":"p","segment":3,"span":{"scan":1,"start":second,"end":text.len()}}
+    ]);
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces',json(?))",
+        [pieces.to_string()],
+    )?;
+    let unit = s.unit("u")?;
+    let claims: Vec<_> = ["X", "Z"]
+        .iter()
+        .map(|name| {
+            let start = text.find(*name).unwrap();
+            Ok(Claim {
+                subject: s.anchor(&unit, start + 18..start + 19)?,
+                predicate: s.anchor(&unit, start + 2..start + 17)?,
+                object: s.anchor(&unit, start..start + 1)?,
+                relation: Relation::Sign,
+                qualifiers: vec![],
+            })
+        })
+        .collect::<Result<_>>()?;
+    let ids: Vec<_> = claims
+        .iter()
+        .map(|c| c.validate(&s))
+        .collect::<Result<_>>()?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    for retain_approved_record in [false, true] {
+        for typed_disagreement in [false, true] {
+            let dir = tempfile::tempdir()?;
+            let root = dir.path();
+            let p = plan(&pair, &w, root)?;
+            let author = "openai-codex/gpt-6.1-sol";
+            let mut proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],
+                "claims":if retain_approved_record {json!([claims[0]])} else {json!([])},
+                "patterns":[],"decisions":{
+                "piece:0":{"disposition":"no_relevant_assertion","evidence":[p["pieces"][0]],"rationale":"unclear"},
+                "piece:1":{"disposition":if retain_approved_record {json!({"include":[ids[0]]})}
+                    else {json!("no_relevant_assertion")},"evidence":[p["pieces"][1]],"rationale":"source"},
+                "piece:2":{"disposition":"no_relevant_assertion","evidence":[p["pieces"][2]],"rationale":"source"}}});
+            write(root, DRAFT, &proposal)?;
+            let issues = if typed_disagreement {
+                json!([{"kind":"disagreement","id":"decision:piece:0","detail":"Illegible is not empty"}])
+            } else {
+                json!([])
+            };
+            synthetic_source_review(
+                &pair,
+                &w,
+                root,
+                "opus",
+                issues,
+                if typed_disagreement {
+                    None
+                } else {
+                    Some("decision:piece:0")
+                },
+            )?;
+            let path = root.join("correction");
+            proposal["binding"] = begin_correction(&pair, &w, root, &path)?;
+            proposal["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+            let faithful = proposal.clone();
+            proposal["claims"] = json!([claims[0], claims[1]]);
+            proposal["decisions"]["piece:1"]["disposition"] = json!({"include":[ids[0]]});
+            proposal["decisions"]["piece:2"]["disposition"] = json!({"include":[ids[1]]});
+            for rationale_only in [false, true] {
+                if rationale_only {
+                    proposal["decisions"]["piece:0"]["rationale"] =
+                        json!("changed private rationale");
+                }
+                write(&path, DRAFT, &proposal)?;
+                assert!(plan(&pair, &w, root).is_err());
+                assert!(
+                    capture(&pair, &w, root, "glm", |_, _, _, _| panic!(
+                        "unchanged decision"
+                    ))
+                    .is_err()
+                );
+            }
+            proposal = faithful;
+            proposal["decisions"]["piece:0"]["disposition"] = json!("source_indeterminate");
+            write(&path, DRAFT, &proposal)?;
+            synthetic_source_review(&pair, &w, root, "glm", json!([]), None)?;
+            let (_, admitted) = project(&pair, &w, root)?;
+            assert_eq!(admitted.contains_key(&ids[0]), retain_approved_record);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn untyped_historical_issues_do_not_prove_omission_or_explicit_decision_rejection() -> Result<()> {
+    let s = fixture()?;
+    let text = "Unclear. X is a symptom of Y.";
+    s.db.execute("UPDATE page SET body=?", [text])?;
+    let pieces = json!([
+        {"passage":"p","segment":1,"span":{"scan":1,"start":0,"end":8}},
+        {"passage":"p","segment":2,"span":{"scan":1,"start":9,"end":text.len()}}
+    ]);
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.pieces',json(?))",
+        [pieces.to_string()],
+    )?;
+    let units = s.units()?;
+    let w = Window::new(&s, &units, 0)?;
+    let pair = Pair::new(&w, None)?;
+    for missing_decision in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = plan(&pair, &w, root)?;
+        let author = "openai-codex/gpt-6.1-sol";
+        let proposal = json!({"binding":p["binding"],"author":author,"contributors":[author],
+            "claims":[],"patterns":[],"decisions":{
+                "piece:0":{"disposition":"no_relevant_assertion","evidence":[p["pieces"][0]],"rationale":"unclear"},
+                "piece:1":{"disposition":"no_relevant_assertion","evidence":[p["pieces"][1]],"rationale":"source"}}});
+        write(root, DRAFT, &proposal)?;
+        let mut request = (String::new(), String::new());
+        let mut response = json!({});
+        capture(
+            &pair,
+            &w,
+            root,
+            "opus",
+            |provider, model, prompt, schema| {
+                request = (prompt.to_owned(), schema.to_owned());
+                response = json!({"issues":["Missing assertion"],"findings":approved_source_findings(prompt)?});
+                if missing_decision {
+                    response["findings"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("decision:piece:0");
+                }
+                transport::synthetic(provider, model, &response.to_string())
+            },
+        )?;
+        historical_named_receipt(root, &request.0, &request.1, &response)?;
+        let disputed = plan(&pair, &w, root)?;
+        assert_eq!(disputed["pure_omission"], false);
+        assert_eq!(disputed["negative_ids"], json!([]));
+        let path = root.join("correction");
+        let mut corrected = proposal;
+        corrected["binding"] = begin_correction(&pair, &w, root, &path)?;
+        corrected["contributors"] = json!([author, "anthropic/claude-opus-5-6"]);
+        let entries = Reading::parse(&sign(), &w)?.entries;
+        let (id, claim) = entries.first_key_value().unwrap();
+        corrected["claims"] = json!([claim]);
+        corrected["decisions"]["piece:1"]["disposition"] = json!({"include":[id]});
+        write(&path, DRAFT, &corrected)?;
+        synthetic_source_review(&pair, &w, root, "glm", json!([]), None)?;
+        assert_eq!(project(&pair, &w, root)?.1, entries);
     }
     Ok(())
 }
@@ -1068,7 +1501,25 @@ fn human_source_review_needs_independent_findings_for_every_role_and_piece() -> 
     assert!(review().is_err());
     let ready = plan(&pair, &w, dir.path())?;
     let finding = json!({"supported":true,"entailment":"Y has the sign X","qualifications":"No restrictions stated","evidence":evidence});
-    let check = json!({"draft_sha256":ready["draft_sha256"],"reviewer":"Bea","findings":{(id):finding,"decision:piece:0":finding}});
+    let mut check = json!({"draft_sha256":ready["draft_sha256"],"reviewer":"Bea","findings":{(id):finding,"decision:piece:0":finding}});
+    for identity in [
+        "openrouter/anthropic/claude-sonnet-5",
+        "github-copilot/gpt-5",
+        "bedrock/anthropic.claude-opus",
+        "sonnet-5",
+        "haiku-5",
+        "grok-4",
+        "xai-grok",
+        "llama-4",
+        "moonshot-k3",
+        "reviewer.gpt-5",
+        "human/provider",
+    ] {
+        check["reviewer"] = json!(identity);
+        write(dir.path(), CHECK, &check)?;
+        assert!(review().is_err(), "{identity}");
+    }
+    check["reviewer"] = json!("Bea");
     write(dir.path(), CHECK, &check)?;
     let (proof, records) = review()?;
     assert_eq!(records[id]["subject"][0]["quote"], "Y");

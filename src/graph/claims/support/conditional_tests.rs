@@ -152,14 +152,320 @@ fn optional_step_does_not_make_its_stated_benefit_merely_possible() -> Result<()
             };
             assert!(benefit.check_source_review(&s).is_err());
             benefit.check_source_group(&s, &group)?;
-            benefit.qualifiers.push(rate);
+            benefit.qualifiers.push(rate.clone());
             assert!(benefit.check_source_group(&s, &group).is_err());
             assert!(benefit.check_source_review(&s).is_err());
             benefit.qualifiers.clear();
             benefit.subject = cite("reverse turns")?;
             assert!(benefit.check_source_group(&s, &group).is_err());
+            benefit.qualifiers.push(rate);
+            assert!(benefit.check_source_group(&s, &group).is_err());
+            assert!(benefit.check_source_review(&s).is_err());
         }
     }
+    Ok(())
+}
+
+#[test]
+fn botanical_emphasis_does_not_make_descriptive_prose_a_recipe() -> Result<()> {
+    for (prefix, allowed) in [
+        ("The leaves turn black when ripe.", true),
+        ("When ripe, use the following formula.", false),
+    ] {
+        let text = format!("*Balm.*—{prefix}\nThe root is used for fever.");
+        for separate_pieces in [false, true] {
+            let s = fixture(&text)?;
+            s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Medicinal Plants','Plate 2','Balm'))",[])?;
+            if separate_pieces {
+                let split = text.find('\n').unwrap();
+                s.db.execute("UPDATE evidence SET record=json_set(record,'$.pieces[0].span.end',?, '$.pieces[1]', json_object('passage','p2','segment',2,'span',json_object('scan',1,'start',?,'end',?)))",
+                rusqlite::params![text[..split].chars().count(),text[..split+1].chars().count(),text.chars().count()])?;
+            }
+            let u = s.unit("u")?;
+            let cite = |word: &str| {
+                let start = text.find(word).unwrap();
+                s.anchor(&u, start..start + word.len())
+            };
+            let c = Claim {
+                relation: Relation::TreatsCondition,
+                subject: cite("The root")?,
+                predicate: cite("is used for")?,
+                object: cite("fever")?,
+                qualifiers: vec![],
+            };
+            assert_eq!(c.check_source_review(&s).is_ok(), allowed);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn shared_verb_does_not_transfer_frequency_to_the_first_target() -> Result<()> {
+    let text = "The infusion is given for cough, and sometimes for pain.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut c = Claim {
+        relation: Relation::RelievesSymptom,
+        subject: cite("The infusion")?,
+        predicate: cite("is given for cough, and sometimes for")?,
+        object: cite("pain")?,
+        qualifiers: vec![Qualifier {
+            target: Target::Relation,
+            detail: Detail::Frequency(Frequency::Sometimes),
+            evidence: cite("sometimes")?,
+        }],
+    };
+    c.check_source_review(&s)?;
+    c.object = cite("cough")?;
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.clear();
+    c.predicate = cite("is given for")?;
+    c.check_source_review(&s)?;
+    Ok(())
+}
+
+#[test]
+fn formulation_use_frequency_follows_the_preparation_endpoint() -> Result<()> {
+    let text = "*Balm.*—An infusion is sometimes used for fever.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut subject = cite("Balm")?;
+    subject.extend(cite("An infusion")?);
+    let usage = Claim {
+        relation: Relation::TreatsCondition,
+        subject,
+        predicate: cite("is sometimes used for")?,
+        object: cite("fever")?,
+        qualifiers: vec![
+            Qualifier {
+                target: Target::Subject,
+                detail: Detail::InheritedScope,
+                evidence: cite("Balm")?,
+            },
+            Qualifier {
+                target: Target::Relation,
+                detail: Detail::Frequency(Frequency::Sometimes),
+                evidence: cite("sometimes")?,
+            },
+        ],
+    };
+    let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
+    group
+        .values()
+        .next()
+        .unwrap()
+        .check_source_group(&s, &group)?;
+    let mut c = Claim {
+        relation: Relation::Formulation,
+        subject: cite("Balm")?,
+        predicate: cite("An infusion")?,
+        object: cite("An infusion")?,
+        qualifiers: vec![],
+    };
+    c.check_source_group(&s, &group)?;
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.push(Qualifier {
+        target: Target::Relation,
+        detail: Detail::Frequency(Frequency::Sometimes),
+        evidence: cite("sometimes")?,
+    });
+    assert!(c.check_source_group(&s, &group).is_err());
+    Ok(())
+}
+
+#[test]
+fn explicit_therapeutic_value_and_introductory_relief_keep_direction() -> Result<()> {
+    for (text, relation, remedy, predicate, target) in [
+        (
+            "An infusion is sometimes valuable in cases of fever.",
+            Relation::TreatsCondition,
+            "An infusion",
+            "is sometimes valuable in cases of",
+            "fever",
+        ),
+        (
+            "An infusion is sometimes employed after cooling, in fever.",
+            Relation::TreatsCondition,
+            "An infusion",
+            "is sometimes employed after cooling, in",
+            "fever",
+        ),
+        (
+            "In relieving pain, the balm is a useful agent.",
+            Relation::RelievesSymptom,
+            "the balm",
+            "relieving",
+            "pain",
+        ),
+    ] {
+        let s = fixture(text)?;
+        let u = s.unit("u")?;
+        let cite = |word: &str| {
+            let start = text.find(word).unwrap();
+            s.anchor(&u, start..start + word.len())
+        };
+        let mut c = Claim {
+            relation,
+            subject: cite(remedy)?,
+            predicate: cite(predicate)?,
+            object: cite(target)?,
+            qualifiers: vec![],
+        };
+        if text.contains("sometimes") {
+            c.qualifiers.push(Qualifier {
+                target: Target::Relation,
+                detail: Detail::Frequency(Frequency::Sometimes),
+                evidence: cite("sometimes")?,
+            });
+        }
+        c.check_source_review(&s)?;
+        std::mem::swap(&mut c.subject, &mut c.object);
+        assert!(c.check_source_review(&s).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_use_qualifier_does_not_move_to_composition_in_either_order() -> Result<()> {
+    for (text, composition, usage, word, detail, cut) in [
+        (
+            "A paste sometimes used to quiet pain is made of clay.",
+            "is made of",
+            "sometimes used to quiet",
+            "sometimes",
+            Detail::Frequency(Frequency::Sometimes),
+            "is made",
+        ),
+        (
+            "A paste made of clay may be used to quiet pain.",
+            "made of",
+            "may be used to quiet",
+            "may",
+            Detail::Modality(Modality::Possible),
+            "may",
+        ),
+    ] {
+        for boundary in [None, Some(cut)] {
+            let s = paged_fixture(text, boundary)?;
+            let u = s.unit("u")?;
+            let cite = |word: &str| {
+                let start = text.find(word).unwrap();
+                s.anchor(&u, start..start + word.len())
+            };
+            let qualifier = Qualifier {
+                target: Target::Relation,
+                detail: detail.clone(),
+                evidence: cite(word)?,
+            };
+            let usage = Claim {
+                relation: Relation::RelievesSymptom,
+                subject: cite("A paste")?,
+                predicate: cite(usage)?,
+                object: cite("pain")?,
+                qualifiers: vec![qualifier.clone()],
+            };
+            let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
+            group
+                .values()
+                .next()
+                .unwrap()
+                .check_source_group(&s, &group)?;
+            let mut composition = Claim {
+                relation: Relation::Ingredient,
+                subject: cite("A paste")?,
+                predicate: cite(composition)?,
+                object: cite("clay")?,
+                qualifiers: vec![],
+            };
+            composition.check_source_group(&s, &group)?;
+            assert!(composition.check_source_review(&s).is_err());
+            composition.qualifiers.push(qualifier);
+            assert!(composition.check_source_group(&s, &group).is_err());
+            assert!(composition.check_source_review(&s).is_err());
+        }
+    }
+    let text = "A paste is sometimes made of clay.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    Claim {
+        relation: Relation::Ingredient,
+        subject: cite("A paste")?,
+        predicate: cite("is sometimes made of")?,
+        object: cite("clay")?,
+        qualifiers: vec![Qualifier {
+            target: Target::Relation,
+            detail: Detail::Frequency(Frequency::Sometimes),
+            evidence: cite("sometimes")?,
+        }],
+    }
+    .check_source_review(&s)?;
+    Ok(())
+}
+
+#[test]
+fn projected_companion_keeps_scope_evidence_before_the_joined_pages() -> Result<()> {
+    let s = fixture("The remedy is this paste.")?;
+    let a = "A paste made of clay";
+    let b = "is sometimes used to quiet pain.";
+    for (scan, text) in [(2, a), (3, b)] {
+        s.db.execute(
+            "INSERT INTO page VALUES(?,?)",
+            rusqlite::params![scan, text],
+        )?;
+        s.db.execute("UPDATE evidence SET record=json_insert(record,'$.pieces[#]',json_object('passage','p'||?,'segment',?,'span',json_object('scan',?,'start',0,'end',?)))",rusqlite::params![scan,scan,scan,text.len()])?;
+    }
+    let u = s.unit("u")?;
+    let text = s.text(&u)?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut subject = cite("this paste")?;
+    subject.extend(cite("A paste made of clay")?);
+    let usage = Claim {
+        relation: Relation::RelievesSymptom,
+        subject,
+        predicate: cite("is sometimes used to quiet")?,
+        object: cite("pain")?,
+        qualifiers: vec![
+            Qualifier {
+                target: Target::Subject,
+                detail: Detail::InheritedScope,
+                evidence: cite("this paste")?,
+            },
+            Qualifier {
+                target: Target::Relation,
+                detail: Detail::Frequency(Frequency::Sometimes),
+                evidence: cite("sometimes")?,
+            },
+        ],
+    };
+    let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
+    group
+        .values()
+        .next()
+        .unwrap()
+        .check_source_group(&s, &group)?;
+    Claim {
+        relation: Relation::Ingredient,
+        subject: cite("A paste")?,
+        predicate: cite("made of")?,
+        object: cite("clay")?,
+        qualifiers: vec![],
+    }
+    .check_source_group(&s, &group)?;
     Ok(())
 }
 

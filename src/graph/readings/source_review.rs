@@ -57,7 +57,7 @@ struct Decision {
     rationale: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Action {
     Include(Vec<String>),
@@ -561,6 +561,8 @@ struct Prior {
     contributors: BTreeSet<String>,
     audit: Value,
     negative_ids: BTreeSet<String>,
+    rejected_decisions: BTreeMap<String, Vec<Decision>>,
+    decision_correction: bool,
     pure_omission: bool,
 }
 
@@ -576,11 +578,26 @@ impl ReviewPath {
                     .all(|id| !current.2.contains_key(id)),
                 "correction must remove or replace rejected source records"
             );
+            for (key, rejected) in &prior.rejected_decisions {
+                let decision = current
+                    .1
+                    .decisions
+                    .get(key)
+                    .context("missing rejected decision")?;
+                ensure!(
+                    rejected
+                        .iter()
+                        .all(|old| old.disposition != decision.disposition
+                            || old.evidence != decision.evidence),
+                    "correction must change rejected decision disposition or evidence"
+                );
+            }
             ensure!(
                 prior.pure_omission
+                    || prior.decision_correction
                     || records.is_empty()
                     || records.keys().any(|id| !current.2.contains_key(id)),
-                "only a completely approved omission permits additive correction"
+                "only approved records with a typed omission or decision correction may be preserved"
             );
             if prior.audit.get("correction_of").is_some() && prior.pure_omission {
                 ensure!(
@@ -590,8 +607,8 @@ impl ReviewPath {
                 );
             }
             ensure!(
-                records.keys().ne(current.2.keys()),
-                "correction requires changed source records"
+                records.keys().ne(current.2.keys()) || prior.decision_correction,
+                "correction requires changed source records or an explicitly rejected decision"
             );
             ensure!(
                 prior
@@ -615,6 +632,7 @@ struct Dispute {
     receipt: Value,
     reviewer: String,
     negative_ids: BTreeSet<String>,
+    decision_correction: bool,
     pure_omission: bool,
 }
 
@@ -650,6 +668,7 @@ fn dispute(w: &Window, root: &Path, dir: &Path, plan: &Plan) -> Result<Option<Di
         receipt: disputed.receipt,
         reviewer: disputed.reviewer,
         negative_ids: disputed.negative_ids,
+        decision_correction: disputed.decision_correction,
         pure_omission: disputed.pure_omission,
     }))
 }
@@ -693,7 +712,8 @@ fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
         records,
         receipt,
         reviewer,
-        negative_ids,
+        mut negative_ids,
+        decision_correction,
         pure_omission,
     } = dispute(w, root, &dir, &plan)?.context("correction requires an explicit source dispute")?;
     let Unique(value) = serde_json::from_slice(&fs::read(path.join("resolution.json"))?)?;
@@ -714,8 +734,19 @@ fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
     citations(w, &resolution.evidence)?;
     let mut contributors: BTreeSet<_> = old.contributors.into_iter().collect();
     contributors.insert(reviewer);
+    let mut rejected_decisions: BTreeMap<String, Vec<Decision>> = BTreeMap::new();
+    for (key, decision) in old.decisions {
+        if negative_ids.contains(&format!("decision:{key}")) {
+            rejected_decisions.entry(key).or_default().push(decision);
+        }
+    }
     let mut prior = json!({"resolution":resolution,"verification":receipt,"draft":serde_json::from_slice::<Value>(&fs::read(dir.join(DRAFT))?)?});
     if let Some(previous) = history {
+        negative_ids.extend(previous.negative_ids);
+        for (key, rejected) in previous.rejected_decisions {
+            rejected_decisions.entry(key).or_default().extend(rejected);
+        }
+        contributors.extend(previous.contributors);
         prior["correction_of"] = previous.audit;
     }
     plan.binding = digest(&serde_json::to_vec(&(&plan.binding, &prior))?);
@@ -727,6 +758,8 @@ fn resolve(w: &Window, root: &Path, review: ReviewPath) -> Result<ReviewPath> {
             contributors,
             audit: prior,
             negative_ids,
+            rejected_decisions,
+            decision_correction,
             pure_omission,
         }),
     })
