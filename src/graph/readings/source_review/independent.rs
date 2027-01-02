@@ -25,6 +25,17 @@ const RULES: &str = "Independently verify this historical draft from the complet
 const LEGACY: &str = "Cite the numeric indexes of the source spans actually checked for that item (zero based, all roles required).";
 const NAMED: &str = "For each finding, checked is an object with exactly the keys supplied in that item's spans. For each named citation return true only if you verified that specific occurrence in its assigned role and scope; otherwise return false and explain the issue. Do not generate citation numbers.";
 const CONTRACT: &str = "named-citations:1";
+const ROWS: &str = "named-rows:1";
+
+// Wide indexes exceed provider schema property limits. Repeat a closed row
+// instead, retaining a separate assessment for every decision.
+fn row_eligible(d: &Draft, records: &Entries) -> bool {
+    records.is_empty()
+        && d.decisions.keys().any(|k| k.starts_with("entry:"))
+        && d.decisions.iter().all(|(k, v)| {
+            (k.starts_with("entry:") || k.starts_with("piece:")) && v.evidence.len() == 1
+        })
+}
 
 pub(super) fn attempted(dir: &Path) -> Result<bool> {
     Ok(dir.join(START).try_exists()?
@@ -78,8 +89,11 @@ fn prepare(
     records: &Entries,
     reviewer: &str,
     native: bool,
-    named: bool,
+    contract: Option<&str>,
 ) -> Result<Request> {
+    let named = contract.is_some();
+    let rows = contract == Some(ROWS);
+    ensure!(!rows || row_eligible(d, records), "invalid row review");
     let &(_, provider, model, lineage) = REVIEWERS
         .iter()
         .find(|row| row.0 == reviewer)
@@ -138,6 +152,10 @@ fn prepare(
     let mut roles = BTreeMap::new();
     let mut properties = serde_json::Map::new();
     for (id, spans) in &citations {
+        if rows {
+            roles.insert(id.clone(), vec!["/evidence/0".to_owned()]);
+            continue;
+        }
         if named {
             let mut keys = Vec::new();
             if let Some(record) = records.get(id) {
@@ -166,11 +184,28 @@ fn prepare(
         };
         properties.insert(id.clone(),object(json!({"supported":{"type":"boolean"},"entailment":{"type":"string"},"qualifications":{"type":"string"},"checked":{"type":"array","items":index}})));
     }
-    let schema=object(json!({"issues":{"type":"array","items":{"type":"string"}},"findings":object(Value::Object(properties))})).to_string();
-    let instructions = format!(
+    let findings = if rows {
+        let row = object(json!({
+            "id":{"type":"string","enum":citations.keys().collect::<Vec<_>>()},
+            "supported":{"type":"boolean"},"entailment":{"type":"string"},
+            "qualifications":{"type":"string"},
+            "checked":object(json!({"/evidence/0":{"type":"boolean"}}))
+        }));
+        json!({"type":"array","items":row})
+    } else {
+        object(Value::Object(properties))
+    };
+    let schema =
+        object(json!({"issues":{"type":"array","items":{"type":"string"}},"findings":findings}))
+            .to_string();
+    let mut instructions = format!(
         "{RULES} {} Return all omissions and substantive disagreements in issues. Do not rewrite the draft.",
         if named { NAMED } else { LEGACY }
     );
+    if rows {
+        instructions
+            .push_str(" Return exactly one finding per decision, copying its exact ID into id.");
+    }
     let spans = if named {
         Value::Object(
             citations
@@ -200,7 +235,7 @@ fn prepare(
         binding["decoder"] = json!("anthropic-output-config:1");
     }
     if named {
-        binding["citations"] = json!(CONTRACT);
+        binding["citations"] = json!(if rows { ROWS } else { CONTRACT });
     }
     Ok(Request {
         binding,
@@ -233,7 +268,11 @@ pub(in crate::graph::readings) fn capture(
         &records,
         reviewer,
         reviewer == "opus",
-        true,
+        Some(if row_eligible(&d, &records) {
+            ROWS
+        } else {
+            CONTRACT
+        }),
     )?;
     let dir = target;
     let started = std::time::SystemTime::now()
@@ -305,7 +344,7 @@ fn bound_response(
         records,
         b["reviewer"].as_str().context("missing reviewer")?,
         b.get("decoder").is_some(),
-        b.get("citations").is_some(),
+        b["citations"].as_str(),
     )?;
     let msg = &receipt["message"];
     ensure!(
@@ -317,8 +356,61 @@ fn bound_response(
             && msg["model"] == b["model"],
         "stale or mismatched independent source check"
     );
-    let result = transport::result(msg)?;
+    let mut result = transport::result(msg)?;
+    if b["citations"] == ROWS {
+        normalize_rows(&mut result, &req.citations)?;
+    }
     Ok((req, receipt, result))
+}
+
+fn normalize_rows(result: &mut Value, expected: &BTreeMap<String, Vec<Evidence>>) -> Result<()> {
+    let rows = result
+        .get_mut("findings")
+        .and_then(Value::as_array_mut)
+        .context("missing finding rows")?;
+    ensure!(
+        rows.len() == expected.len(),
+        "missing or excess finding rows"
+    );
+    let mut findings = serde_json::Map::new();
+    for mut row in rows.drain(..) {
+        let id = row
+            .as_object_mut()
+            .and_then(|r| r.remove("id"))
+            .context("missing finding id")?;
+        let id = id.as_str().context("invalid finding id")?;
+        ensure!(expected.contains_key(id), "unknown finding id");
+        ensure!(
+            row["checked"]["/evidence/0"].is_boolean(),
+            "missing row citation"
+        );
+        ensure!(
+            findings.insert(id.to_owned(), row).is_none(),
+            "duplicate finding id"
+        );
+    }
+    result["findings"] = Value::Object(findings);
+    Ok(())
+}
+
+#[test]
+fn reference_rows_require_unique_complete_citations() -> Result<()> {
+    let expected = BTreeMap::from([("a".into(), vec![]), ("b".into(), vec![])]);
+    let row = |id: &str| json!({"id":id, "checked":{"/evidence/0":true}});
+    for rows in [
+        json!([row("a")]),
+        json!([row("a"), row("a")]),
+        json!([row("b"), row("c")]),
+        json!([row("a"),{"id":"b"}]),
+    ] {
+        assert!(normalize_rows(&mut json!({"findings":rows}), &expected).is_err());
+    }
+    let mut reply = json!({"issues":["omission"],"findings":[row("b"),row("a")]});
+    reply["findings"][0]["checked"]["/evidence/0"] = json!(false);
+    normalize_rows(&mut reply, &expected)?;
+    assert_eq!(reply["findings"]["b"]["checked"]["/evidence/0"], false);
+    assert_eq!(reply["issues"][0], "omission");
+    Ok(())
 }
 
 pub(super) fn disputed(

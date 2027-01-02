@@ -81,27 +81,51 @@ impl Prose {
                 offset += span.end - span.start + 1;
             }
         }
-        if claim.predicate.len() > 1 {
-            for (physical, projected) in original
-                .predicate
-                .windows(2)
-                .zip(claim.predicate.windows(2))
-            {
+        let join = |physical: &[Evidence], projected: &mut Vec<Evidence>| -> Result<()> {
+            if physical.len() < 2 {
+                return Ok(());
+            }
+            for (pair, logical) in physical.windows(2).zip(projected.windows(2)) {
+                let a = pair[0].span;
+                let b = pair[1].span;
                 ensure!(
-                    physical[0].span.scan != physical[1].span.scan
-                        && projected[0].span.scan == origin.scan
-                        && projected[1].span.scan == origin.scan
-                        && projected[0].span.end + 1 == projected[1].span.start,
-                    "discontinuous predicate across page boundary"
+                    pair.iter().all(|e| e.unit == unit.id)
+                        && a.scan != b.scan
+                        && range.windows(2).any(|pieces| {
+                            let left = pieces[0].span;
+                            let right = pieces[1].span;
+                            a.scan == left.scan
+                                && a.end == left.end
+                                && b.scan == right.scan
+                                && b.start == right.start
+                        })
+                        && logical.iter().all(|e| e.span.scan == origin.scan)
+                        && logical[0].span.end + 1 == logical[1].span.start,
+                    "discontinuous evidence across page boundary"
                 );
             }
-            let (first, parts) = claim.predicate.split_first_mut().unwrap();
+            let (first, parts) = projected.split_first_mut().unwrap();
             for part in parts {
                 first.span.end = part.span.end;
                 first.quote.push(' ');
                 first.quote.push_str(&part.quote);
             }
-            claim.predicate.truncate(1);
+            projected.truncate(1);
+            Ok(())
+        };
+        join(&original.predicate, &mut claim.predicate)?;
+        if claim.relation == Relation::Sign
+            && original
+                .qualifiers
+                .iter()
+                .any(|q| q.detail == Detail::Condition && q.evidence.len() > 1)
+        {
+            join(&original.subject, &mut claim.subject)?;
+        }
+        for (source, q) in original.qualifiers.iter().zip(&mut claim.qualifiers) {
+            if matches!(q.detail, Detail::Condition) {
+                join(&source.evidence, &mut q.evidence)?;
+            }
         }
         Ok(claim)
     }

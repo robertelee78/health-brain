@@ -197,9 +197,16 @@ impl Claim {
             })
             .context("missing governing piece")?;
         let piece = &unit.pieces[index];
+        let project_prose = prospective
+            && (!continued_sign
+                || self
+                    .qualifiers
+                    .iter()
+                    .any(|q| q.detail == Detail::Condition && q.evidence.len() > 1));
         // Do not diagnose a broken local clause when the assertion itself
         // crosses the break. Otherwise report role and cue errors first.
         if continued_sign
+            && !project_prose
             && (self.predicate.len() != 1
                 || self
                     .subject
@@ -215,7 +222,7 @@ impl Claim {
         {
             return crate::graph::shadow::check_continuation(source, &unit, self);
         }
-        let view = Prose::read(source, &unit, index, prospective && !continued_sign)?;
+        let view = Prose::read(source, &unit, index, project_prose)?;
         if view.first != view.last {
             return view.project(self, &unit)?.check_local(
                 source,
@@ -351,8 +358,27 @@ impl Claim {
             ensure!(
                 unit.role == "text"
                     && ((prospective
-                        && self.relation == Relation::RelievesSymptom
-                        && matches!(words.as_slice(), ["will", "diminish"] | ["diminishes"]))
+                        && self.relation == Relation::TreatsCondition
+                        && ((words.ends_with(&["in", "the", "treatment", "of"])
+                            && (words.contains(&"employed") || words.contains(&"remedy")))
+                            || matches!(
+                                words.as_slice(),
+                                ["is" | "are", "employed" | "valuable", "in"]
+                                    | [
+                                        "is" | "are",
+                                        "also" | "often" | "sometimes",
+                                        "employed" | "valuable",
+                                        "in"
+                                    ]
+                            )))
+                        || (prospective
+                            && self.relation == Relation::RelievesSymptom
+                            && (matches!(
+                                words.as_slice(),
+                                ["will", "diminish"] | ["diminishes"]
+                            ) || words.ends_with(&["to", "quiet"])
+                                || words.ends_with(&["to", "loosen"])
+                                || words.ends_with(&["for", "the", "relief", "of"])))
                         || words.iter().any(|w| matches!(
                             *w,
                             "treats"
@@ -598,11 +624,70 @@ impl Claim {
                     },
                     Detail::Degree,
                 )
+            } else if prospective
+                && token.eq_ignore_ascii_case("can")
+                && lower[byte..].split_whitespace().next() == Some("be")
+                && covers(p, &p.unit, span)
+                && matches!(
+                    self.relation,
+                    Relation::Formulation
+                        | Relation::Ingredient
+                        | Relation::PreparationStep
+                        | Relation::Administration
+                )
+            {
+                (span, Detail::Modality(Modality::Possible))
             } else if let Some(detail) = cue(&token.to_ascii_lowercase()) {
                 (span, detail)
             } else {
                 continue;
             };
+            // In "a paste made of X is sometimes used for Y", the frequency
+            // belongs to use, not composition. Require a second checked claim
+            // covering the whole formulation and that exact use occurrence.
+            if prospective
+                && matches!(self.relation, Relation::Ingredient | Relation::Formulation)
+                && matches!(detail, Detail::Frequency(_))
+                && p.span.end <= span.start
+                && group.values().any(|usage| {
+                    let [verb] = usage.predicate.as_slice() else {
+                        return false;
+                    };
+                    matches!(
+                        usage.relation,
+                        Relation::ExpectedBenefit
+                            | Relation::TreatsCondition
+                            | Relation::RelievesSymptom
+                            | Relation::Administration
+                    ) && local(verb)
+                        && covers(verb, &p.unit, span)
+                        && usage.subject.iter().any(|form| {
+                            local(form)
+                                && form.span.end <= verb.span.start
+                                && covers(form, &p.unit, p.span)
+                                && self.object.iter().all(|e| covers(form, &e.unit, e.span))
+                                && self
+                                    .subject
+                                    .iter()
+                                    .filter(|e| local(e))
+                                    .any(|e| covers(form, &e.unit, e.span))
+                        })
+                        && usage.qualifiers.iter().any(|q| {
+                            q.detail == detail
+                                && q.target == Target::Relation
+                                && matches!(&q.evidence[..], [e] if local(e) && e.span == span)
+                        })
+                })
+            {
+                ensure!(
+                    !self
+                        .qualifiers
+                        .iter()
+                        .any(|q| q.evidence.iter().any(|e| covers(e, &p.unit, span))),
+                    "use frequency cannot modify composition"
+                );
+                continue;
+            }
             // A care aim can quote the qualified outcome it seeks to avoid.
             // Keep that rate on the separately validated outcome only. The
             // same words elsewhere or a bare degree cannot discharge the cue.
@@ -829,7 +914,7 @@ impl Claim {
                     let suffix: String = text.chars().skip(right + 1).collect();
                     let next = if suffix.trim().is_empty() {
                         unit.pieces
-                            .get(index + 1)
+                            .get(view.last + 1)
                             .map(|piece| source.quote(piece.span))
                             .transpose()?
                             .unwrap_or_default()

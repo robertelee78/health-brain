@@ -354,6 +354,24 @@ pub(super) fn check(
             return Ok(());
         }
     }
+    // The plate is the reader's context, not the remedy. A printed plant
+    // heading corroborated by the reviewed path starts a new subject. An
+    // unmarked continuation under the same plate still needs its predecessor.
+    if view.reviewed_text
+        && let [chapter, plate, plant] = unit.path.as_slice()
+        && chapter == "Medicinal Plants"
+        && plate
+            .strip_prefix("Plate ")
+            .is_some_and(|n| n.parse::<usize>().is_ok())
+        && source
+            .quote(first)?
+            .trim_start()
+            .strip_prefix('*')
+            .and_then(|s| s.strip_prefix(plant.as_str()))
+            .is_some_and(|tail| tail.starts_with(".*—"))
+    {
+        return Ok(());
+    }
     // Use the same contiguous two-level article boundary as the reader. Only
     // decode predecessors as far back as the potential introduction.
     let mut stmt = source.db.prepare_cached(

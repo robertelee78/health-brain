@@ -1,10 +1,8 @@
 use super::*;
 
-#[test]
-fn conditional_signs_keep_the_governing_clause_and_occurrence() -> Result<()> {
+fn fixture(text: &str) -> Result<Source> {
     let db = rusqlite::Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE page(scan,body); CREATE TABLE evidence(kind,key,record);")?;
-    let text = "Café. If the chill returns, the pulse is weak and the skin becomes cold. If thirst returns, the pulse is slow and irregular.";
     db.execute("INSERT INTO page VALUES(1,?)", [text])?;
     let unit = serde_json::json!({"id":"u","path":["Chapter","Condition"],"role":"text",
         "scoped":true,"unresolved":[],"pieces":[{"passage":"p","segment":1,
@@ -13,10 +11,138 @@ fn conditional_signs_keep_the_governing_clause_and_occurrence() -> Result<()> {
         "INSERT INTO evidence VALUES('unit','u',?)",
         [unit.to_string()],
     )?;
-    let s = Source {
+    Ok(Source {
         db,
         revision: "test".into(),
+    })
+}
+
+#[test]
+fn a_new_printed_plant_starts_its_own_scope_not_a_page_boundary() -> Result<()> {
+    let text = "*Balm.*—The leaves are employed in the treatment of cough.";
+    let s = fixture(text)?;
+    let prior = "*Other.*—The bark is used except in winter.";
+    s.db.execute("INSERT INTO page VALUES(0,?)", [prior])?;
+    s.db.execute("UPDATE evidence SET record=json_set(record,'$.path',json_array('Medicinal Plants','Plate 2','Balm'))",[])?;
+    s.db.execute("INSERT INTO evidence SELECT kind,'v',json_set(record,'$.id','v','$.pieces[0].span.scan',0,'$.pieces[0].span.end',?,'$.path[2]','Other') FROM evidence WHERE key='u'",[prior.chars().count()])?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
     };
+    let c = Claim {
+        relation: Relation::TreatsCondition,
+        subject: cite("The leaves")?,
+        predicate: cite("are employed in the treatment of")?,
+        object: cite("cough")?,
+        qualifiers: vec![],
+    };
+    c.check_source_review(&s)?;
+    s.db.execute(
+        "UPDATE evidence SET record=json_set(record,'$.path[2]','Other') WHERE key='u'",
+        [],
+    )?;
+    assert!(c.check_source_review(&s).is_err());
+    Ok(())
+}
+
+#[test]
+fn frequency_of_use_does_not_govern_ingredients() -> Result<()> {
+    let text = "A paste made of clay is sometimes used to quiet pain.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let rate = Qualifier {
+        target: Target::Relation,
+        detail: Detail::Frequency(Frequency::Sometimes),
+        evidence: cite("sometimes")?,
+    };
+    let mut composition = Claim {
+        relation: Relation::Ingredient,
+        subject: cite("A paste")?,
+        predicate: cite("made of")?,
+        object: cite("clay")?,
+        qualifiers: vec![],
+    };
+    let usage = Claim {
+        relation: Relation::RelievesSymptom,
+        subject: cite("A paste made of clay")?,
+        predicate: cite("is sometimes used to quiet")?,
+        object: cite("pain")?,
+        qualifiers: vec![rate.clone()],
+    };
+    let group = BTreeMap::from([(usage.validate(&s)?, usage)]);
+    group
+        .values()
+        .next()
+        .unwrap()
+        .check_source_group(&s, &group)?;
+    assert!(composition.check_source_review(&s).is_err());
+    composition.check_source_group(&s, &group)?;
+    composition.qualifiers.push(rate);
+    assert!(composition.check_source_group(&s, &group).is_err());
+    Ok(())
+}
+
+#[test]
+fn possibility_in_a_recipe_requires_the_exact_auxiliary() -> Result<()> {
+    let text = "The infusion can be made by steeping.";
+    let s = fixture(text)?;
+    let u = s.unit("u")?;
+    let cite = |word: &str| {
+        let start = text.find(word).unwrap();
+        s.anchor(&u, start..start + word.len())
+    };
+    let mut c = Claim {
+        relation: Relation::PreparationStep,
+        subject: cite("The infusion")?,
+        predicate: cite("can be made by")?,
+        object: cite("steeping")?,
+        qualifiers: vec![],
+    };
+    assert!(c.check_source_review(&s).is_err());
+    c.qualifiers.push(Qualifier {
+        target: Target::Relation,
+        detail: Detail::Modality(Modality::Possible),
+        evidence: cite("can be")?,
+    });
+    c.check_source_review(&s)?;
+    Ok(())
+}
+
+#[test]
+fn a_condition_can_continue_but_not_skip_words_at_a_page_break() -> Result<()> {
+    let s = fixture("If the chill")?;
+    s.db.execute(
+        "INSERT INTO page VALUES(2,'returns, the pulse is weak.')",
+        [],
+    )?;
+    s.db.execute("UPDATE evidence SET record=json_insert(record,'$.pieces[#]',json_object('passage','p2','segment',2,'span',json_object('scan',2,'start',0,'end',27)))", [])?;
+    let u = s.unit("u")?;
+    let mut c = Claim {
+        relation: Relation::Sign,
+        subject: s.anchor(&u, 3..20)?,
+        predicate: s.anchor(&u, 32..39)?,
+        object: s.anchor(&u, 22..39)?,
+        qualifiers: vec![Qualifier {
+            target: Target::Claim,
+            detail: Detail::Condition,
+            evidence: s.anchor(&u, 0..20)?,
+        }],
+    };
+    c.check_source_review(&s)?;
+    assert_eq!(c.qualifiers[0].evidence.len(), 2);
+    c.qualifiers[0].evidence[0] = s.anchor(&u, 0..6)?.remove(0);
+    assert!(c.check_source_review(&s).is_err());
+    Ok(())
+}
+#[test]
+fn conditional_signs_keep_the_governing_clause_and_occurrence() -> Result<()> {
+    let text = "Café. If the chill returns, the pulse is weak and the skin becomes cold. If thirst returns, the pulse is slow and irregular.";
+    let s = fixture(text)?;
     let u = s.unit("u")?;
     let cite = |word: &str| {
         let start = text.find(word).unwrap();
